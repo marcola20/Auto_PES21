@@ -90,6 +90,7 @@ from pathlib import Path
 from PIL import Image
 
 import abrir_jogo
+import escalacoes_site
 import navegar
 import teclado
 import times
@@ -1233,6 +1234,9 @@ def preparar_pelo_estado() -> bool:
     if estado == "fechado":
         print("O PES esta fechado - abrindo do zero.\n")
         return abrir_jogo.abrir_ate_as_ligas()
+    if estado in ("abertura", "times"):
+        # Jogo ja aberto: nao da para gravar a escalacao do site, so avisar.
+        escalacoes_site.avisar_com_jogo_aberto()
     if estado == "abertura":
         print(f"O PES esta aberto, na tela '{info}' - navegando ate os times.\n")
         return abrir_jogo.navegar_ate_as_ligas(abrir_jogo.carregar_templates())
