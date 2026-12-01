@@ -320,8 +320,9 @@ YouTube só programa vídeo público, então não existe "não listado programad
 
 **Liga de Base** (vitrine do draft, jogada na Série B do jogo, turno e returno,
 rodadas 1 a 18): a competição `Liga de Base` sobe **não listado** por padrão
-(ou **programado**, para soltar no horário da rodada), sem capa (o YouTube
-escolhe a miniatura), com o título `Casa vs Fora | Nª Rodada | Liga de Base`
+(ou **programado**, para soltar no horário da rodada), com a capa
+`youtube/capa_base.jpg` (a da Série B em laranja, "LIGA DE BASE · VITRINE DO
+DRAFT"), o título `Casa vs Fora | Nª Rodada | Liga de Base`
 e a descrição de `youtube/descricao_base.txt`. Antes do primeiro envio, crie
 no canal a playlist `Liga de Base | Tª Temporada | Eª Edição` (mesma
 temporada e edição do `caminhos.ini`; pode ser não listada também) — sem ela
