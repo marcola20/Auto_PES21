@@ -70,6 +70,7 @@ ALTURA_MAXIMA_TRACO = 10
 # o ponto decimal ("19.1 m"), que fica na linha de base dos algarismos.
 ALTURA_MINIMA_ALGARISMO = 14
 FOLGA_LINHA_DE_BASE = 4
+LADO_MAXIMO_PONTO = 6            # o ponto decimal mede 3 x 3
 
 # Estrela do melhor em campo: disco ciano, ~400 pixels em 1080p.
 PIXELS_MINIMOS_ESTRELA = 150
@@ -250,10 +251,34 @@ def eh_traco(peca: Image.Image) -> bool:
     return j is not None and j.height <= ALTURA_MAXIMA_TRACO
 
 
-def ler_decimal(texto):
+def tem_ponto_decimal(img: Image.Image) -> bool:
+    """O recorte tem um ponto (mancha pequena na linha de base, com
+    algarismo dos dois lados)? Medido em "1.2 m" (Betao, Nautico x EC
+    Juventude): ponto 3 x 3, algarismos 19 de altura."""
+    todas = [c for _, c in manchas(img)]
+    altas = [c for c in todas if c[3] - c[1] + 1 >= ALTURA_MINIMA_ALGARISMO]
+    if len(altas) < 2:
+        return False
+    base = max(c[3] for c in altas)
+    return any(c[2] - c[0] + 1 <= LADO_MAXIMO_PONTO and c[3] - c[1] + 1 <= LADO_MAXIMO_PONTO
+               and abs(c[3] - base) <= FOLGA_LINHA_DE_BASE
+               and any(a[2] < c[0] for a in altas) and any(a[0] > c[2] for a in altas)
+               for c in todas)
+
+
+def ler_decimal(texto, ponto=False):
+    """"19.1 m" -> 19.1. O OCR do Windows as vezes pula o ponto ("1.2 m"
+    saiu "12m" nas tres alturas); com ponto=True (o recorte TEM o ponto,
+    tem_ponto_decimal) e como o PES sempre mostra uma casa decimal, o ponto
+    volta antes do ultimo algarismo."""
     t = texto.translate(ee.TROCAS_DIGITO).replace(",", ".")
     m = re.match(r"\s*(\d{1,3})\s*\.\s*(\d)", t)
-    return float(f"{m.group(1)}.{m.group(2)}") if m else None
+    if m:
+        return float(f"{m.group(1)}.{m.group(2)}")
+    m = re.match(r"\s*(\d{2,4})(?!\d)", t)
+    if ponto and m:
+        return float(f"{m.group(1)[:-1]}.{m.group(1)[-1]}")
+    return None
 
 
 def votos_de_valor(ocr, peca, separador, eh_par, decimal):
@@ -270,7 +295,8 @@ def votos_de_valor(ocr, peca, separador, eh_par, decimal):
                     valores.append((a, b))
         return valores
     if decimal:
-        return [v for v in (ler_decimal(t) for t in textos) if v is not None]
+        ponto = tem_ponto_decimal(peca)
+        return [v for v in (ler_decimal(t, ponto) for t in textos) if v is not None]
     return [v for v in (ee.ler_inteiro(t) for t in textos) if v is not None]
 
 
@@ -287,7 +313,8 @@ def ler_numeros(ocr, tela, separador, campos, x, avisos, quem):
         if eh_par:
             valores = [v for v in (ee.ler_par(t) for t in textos) if v]
         elif decimal:
-            valores = [v for v in (ler_decimal(t) for t in textos) if v is not None]
+            ponto = tem_ponto_decimal(peca)
+            valores = [v for v in (ler_decimal(t, ponto) for t in textos) if v is not None]
         else:
             valores = [v for v in (ee.ler_inteiro(t) for t in textos) if v is not None]
         if not valores:

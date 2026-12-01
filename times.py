@@ -10,10 +10,21 @@ navegacao usar uma lista so. Mas a ordem ali NAO e alfabetica: primeiro vem os
 10 times da Serie A, depois os 8 da Serie B, e por fim os 2 que so completam a
 liga do jogo (o PES exige 20). A serie de cada um vai no nome do video.
 
+Os times da competicao "Brasileirao Serie B" DO JOGO (liga "B" aqui; e onde
+vai morar a liga de base) ficam em outra lista, TIMES_B. Ela nao e digitada:
+o calibrar_times.py le os nomes na tela (OCR) e grava a ordem em
+templates/times_b/ordem.json. Assim, quando o Editor PES renomear ou trocar
+esses times, basta calibrar de novo.
+
+Nao confundir: a Serie B do SITE (SERIE_B abaixo) joga dentro da liga "A" do
+jogo. A liga "B" do jogo e outra coisa.
+
 Este arquivo e importado pelos outros scripts, entao a lista fica num lugar so.
 """
 
+import json
 import unicodedata
+from pathlib import Path
 
 SERIE_A = [
     "Botafogo",
@@ -49,20 +60,92 @@ FORA_DAS_SERIES = [
 
 TIMES = SERIE_A + SERIE_B + FORA_DAS_SERIES
 
+# Ligas do jogo que a navegacao sabe usar. Na lista de ligas da tela de
+# selecao, a Serie B do jogo vem logo ABAIXO da Serie A.
+LIGA_A, LIGA_B = "A", "B"
+LIGAS = (LIGA_A, LIGA_B)
+NOME_DA_LIGA = {LIGA_A: "Brasileirão Série A", LIGA_B: "Brasileirão Série B"}
 
-def indice_do_time(nome: str) -> int:
-    """Diz em que posicao da lista o time esta (0 = primeiro).
+ARQUIVO_TIMES_B = Path(__file__).resolve().parent / "templates" / "times_b" / "ordem.json"
+
+# Os 20 times da Serie B do jogo (modo edicao, print de 30/11/2026, lido linha
+# por linha). So servem para a calibracao corrigir o OCR ("Crlciuma" ->
+# "Criciúma"); a ORDEM que vale e a da tela de selecao, gravada em ordem.json.
+# Os 10 primeiros viram a liga de base (na selecao eles vem primeiro, em ordem
+# alfabetica); os outros 10 ficam para os veteranos sem clube do site.
+NOMES_CONHECIDOS_B = [
+    "Bahia", "Ceará", "Goiás", "Atlético Paranaense", "Vila Nova", "CRB",
+    "Atlético MG", "Criciúma", "Fortaleza EC", "Brasiliense FC",
+    "América-RN", "ABC", "Grêmio Barueri", "Ponte Preta", "Marília", "Avaí",
+    "Gama", "São Caetano", "Santo André", "CA Bragantino",
+]
+
+
+def _ler_times_b() -> list:
+    """A ordem da Serie B do jogo gravada pela calibracao ([] se nao calibrou)."""
+    try:
+        with open(ARQUIVO_TIMES_B, encoding="utf-8") as f:
+            lista = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [str(t) for t in lista] if isinstance(lista, list) else []
+
+
+TIMES_B = _ler_times_b()
+
+
+def times_da_liga(liga: str) -> list:
+    if liga == LIGA_A:
+        return TIMES
+    if liga == LIGA_B:
+        return TIMES_B
+    raise ValueError(f"Liga deve ser 'A' ou 'B', recebi '{liga}'.")
+
+
+def todos_os_times() -> list:
+    """Os times das duas ligas, sem repetir (a Serie B do jogo tambem tem
+    Corinthians, Juventude e Parana, que jogam pela liga A)."""
+    return list(dict.fromkeys(TIMES + TIMES_B))
+
+
+def ligas_do_time(nome: str) -> list:
+    """Em quais ligas do jogo o time aparece (pode ser nas duas)."""
+    alvo = normalizar(nome)
+    return [liga for liga in LIGAS
+            if any(normalizar(t) == alvo for t in times_da_liga(liga))]
+
+
+def liga_do_time(nome: str) -> str:
+    """A liga em que o script escolhe o time. Quem esta nas duas joga pela A:
+    e la que os times do site estao."""
+    ligas = ligas_do_time(nome)
+    if not ligas:
+        raise ValueError(
+            f"Time '{nome}' nao esta na lista. Os validos sao:\n  "
+            + ", ".join(todos_os_times())
+            + ("" if TIMES_B else
+               "\n(A Serie B do jogo ainda nao foi calibrada: python calibrar_times.py casa b)")
+        )
+    return ligas[0]
+
+
+def indice_do_time(nome: str, liga: str = None) -> int:
+    """Diz em que posicao da lista da liga o time esta (0 = primeiro).
 
     Aceita o nome com ou sem acento, maiusculo ou minusculo, para voce nao
-    precisar digitar "Grêmio" com acento toda vez.
+    precisar digitar "Grêmio" com acento toda vez. Sem `liga`, usa a liga em
+    que o time e escolhido (liga_do_time).
     """
+    if liga is None:
+        liga = liga_do_time(nome)
     alvo = normalizar(nome)
-    for i, time in enumerate(TIMES):
+    lista = times_da_liga(liga)
+    for i, time in enumerate(lista):
         if normalizar(time) == alvo:
             return i
     raise ValueError(
-        f"Time '{nome}' nao esta na lista. Os validos sao:\n  "
-        + ", ".join(TIMES)
+        f"Time '{nome}' nao esta na liga {liga} do jogo. Os validos sao:\n  "
+        + ", ".join(lista)
     )
 
 
@@ -72,7 +155,8 @@ def nome_oficial(nome: str) -> str:
     Serve para o nome do video sair bonito mesmo que em JOGOS o time tenha
     sido digitado sem acento.
     """
-    return TIMES[indice_do_time(nome)]
+    liga = liga_do_time(nome)
+    return times_da_liga(liga)[indice_do_time(nome, liga)]
 
 
 def serie_do_time(nome: str):
@@ -94,10 +178,11 @@ def time_do_site(nome: str):
     "ec juventude") - desde que so UM time da lista sirva, para nao chutar.
     """
     alvo = normalizar(nome)
-    for time in TIMES:
+    lista = todos_os_times()
+    for time in lista:
         if normalizar(time) == alvo:
             return time
-    parecidos = [time for time in TIMES
+    parecidos = [time for time in lista
                  if _um_contem_o_outro(normalizar(time), alvo)]
     return parecidos[0] if len(parecidos) == 1 else None
 
@@ -124,3 +209,7 @@ if __name__ == "__main__":
     for i, time in enumerate(TIMES):
         serie = serie_do_time(time) or "-"
         print(f"  [{i:2d}]  {time:14s}  serie {serie}  ->  arquivo: {apelido(time)}.png")
+    print(f"\nSerie B do jogo: {len(TIMES_B)} times"
+          + ("" if TIMES_B else " (ainda nao calibrada)"))
+    for i, time in enumerate(TIMES_B):
+        print(f"  [{i:2d}]  {time:20s}  ->  arquivo: times_b/{apelido(time)}.png")

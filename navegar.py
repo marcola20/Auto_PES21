@@ -25,7 +25,22 @@ de seguir com o time errado.
 # CONFIGURACOES
 # ==========================================================================
 
-PASTA_TEMPLATES = "templates/times"
+# Uma pasta de templates por liga do jogo (times.LIGAS).
+PASTAS_TEMPLATES = {"A": "templates/times", "B": "templates/times_b"}
+PASTA_TEMPLATES = PASTAS_TEMPLATES["A"]   # nome antigo, para quem ainda importa
+
+# Nome da liga em destaque na lista de ligas de cada painel (calibrar_ligas.py).
+# A Serie A manteve o nome de arquivo de antes.
+TEMPLATES_LIGA = {
+    ("casa", "A"): "templates/liga_casa_brasileirao.png",
+    ("fora", "A"): "templates/liga_fora_brasileirao.png",
+    ("casa", "B"): "templates/liga_casa_brasileirao_b.png",
+    ("fora", "B"): "templates/liga_fora_brasileirao_b.png",
+}
+# "Brasileirao Serie A" e "Brasileirao Serie B" so diferem na ultima letra, entao
+# as duas passam do LIMIAR_NOME_TIME. Vale a mais parecida, e com esta folga
+# sobre a outra - senao e "nao sei", e nao um chute.
+FOLGA_ENTRE_LIGAS = 0.02
 
 TECLAS_PARA_ANCORAR = 25   # "Cima" suficientes para grudar no topo
 TENTATIVAS = 3             # quantas vezes refazer o caminho antes de desistir
@@ -47,20 +62,92 @@ import times
 import visao
 
 
-def caminho_do_template(painel: str, nome_do_time: str) -> Path:
-    return Path(PASTA_TEMPLATES) / f"{painel}_{times.apelido(nome_do_time)}.png"
+def caminho_do_template(painel: str, nome_do_time: str, liga: str = None) -> Path:
+    if liga is None:
+        liga = times.liga_do_time(nome_do_time)
+    return Path(PASTAS_TEMPLATES[liga]) / f"{painel}_{times.apelido(nome_do_time)}.png"
 
 
-def mascara_do_template(painel: str, nome_do_time: str) -> list:
+def mascara_do_template(painel: str, nome_do_time: str, liga: str = None) -> list:
     """Le o template salvo na calibracao e devolve a mascara do texto."""
-    caminho = caminho_do_template(painel, nome_do_time)
+    if liga is None:
+        liga = times.liga_do_time(nome_do_time)
+    caminho = caminho_do_template(painel, nome_do_time, liga)
     if not caminho.is_file():
+        extra = "" if liga == "A" else " b"
         raise FileNotFoundError(
-            f"Falta o template de '{nome_do_time}' no painel '{painel}'.\n"
+            f"Falta o template de '{nome_do_time}' (liga {liga}) no painel '{painel}'.\n"
             f"Esperado em: {caminho.resolve()}\n"
-            f"Rode primeiro:  python calibrar_times.py {painel}"
+            f"Rode primeiro:  python calibrar_times.py {painel}{extra}"
         )
     return visao.mascara_texto_verde(Image.open(caminho))
+
+
+def caminho_do_template_liga(painel: str, liga: str) -> Path:
+    return Path(TEMPLATES_LIGA[(painel, liga)])
+
+
+def qual_liga_destacada(painel: str, mascara: list = None) -> tuple:
+    """Diz qual liga esta em destaque na lista de LIGAS do painel.
+
+    Devolve (liga, semelhanca): liga e "A", "B" ou None (nenhuma das duas, ou
+    as duas parecidas demais para decidir). Liga sem template calibrado nao
+    entra na comparacao.
+    """
+    if mascara is None:
+        mascara = visao.ler_regiao(visao.regiao_do_painel(painel))
+    if not visao.tem_texto(mascara):
+        return None, 0.0
+    notas = {}
+    for liga in times.LIGAS:
+        caminho = caminho_do_template_liga(painel, liga)
+        if caminho.is_file():
+            notas[liga] = visao.sobreposicao(
+                mascara, visao.mascara_texto_verde(Image.open(caminho)))
+    if not notas:
+        return None, 0.0
+    ordem = sorted(notas.items(), key=lambda kv: kv[1], reverse=True)
+    melhor, valor = ordem[0]
+    if valor < visao.LIMIAR_NOME_TIME:
+        return None, valor
+    if len(ordem) > 1 and valor - ordem[1][1] < FOLGA_ENTRE_LIGAS:
+        return None, valor
+    return melhor, valor
+
+
+def ir_para_liga(painel: str, liga: str, falar=print) -> bool:
+    """Na lista de LIGAS do painel, deixa `liga` em destaque (sem confirmar).
+
+    A Serie B do jogo fica logo abaixo da Serie A: uma tecla separa as duas.
+    So declara sucesso depois de ver a liga certa na tela.
+    """
+    if not caminho_do_template_liga(painel, liga).is_file():
+        falar(f"      FALTA o template da liga {liga} no painel '{painel}'. Rode:  "
+              f"python calibrar_ligas.py {painel} {liga.lower()}")
+        return False
+    for _ in range(TENTATIVAS):
+        atual, s = qual_liga_destacada(painel)
+        if atual == liga:
+            falar(f"      OK - {times.NOME_DA_LIGA[liga]} em destaque ({s:.3f})")
+            return True
+        if atual is None:
+            falar(f"      nao reconheci a liga em destaque ({s:.3f})")
+            time.sleep(PAUSA_APOS_MOVER)
+            continue
+        falar(f"      em destaque: {times.NOME_DA_LIGA[atual]} - indo para a "
+              f"{times.NOME_DA_LIGA[liga]}")
+        passos = times.LIGAS.index(liga) - times.LIGAS.index(atual)
+        if passos > 0:
+            teclado.baixo(passos)
+        else:
+            teclado.cima(-passos)
+        time.sleep(PAUSA_APOS_MOVER * 2)
+    atual, s = qual_liga_destacada(painel)
+    if atual == liga:
+        falar(f"      OK - {times.NOME_DA_LIGA[liga]} em destaque ({s:.3f})")
+        return True
+    falar(f"      DESISTI de deixar a {times.NOME_DA_LIGA[liga]} em destaque.")
+    return False
 
 
 def ler_da_tela(painel: str, espera: float) -> list:
@@ -86,7 +173,7 @@ def confere(mascara_tela: list, mascara_alvo: list) -> tuple:
     return semelhanca >= visao.LIMIAR_NOME_TIME, semelhanca
 
 
-def ancorar(painel: str, falar=print) -> bool:
+def ancorar(painel: str, falar=print, liga: str = "A") -> bool:
     """Leva o cursor ao primeiro time da lista e confirma que chegou la."""
     teclado.cima(TECLAS_PARA_ANCORAR)
 
@@ -94,9 +181,9 @@ def ancorar(painel: str, falar=print) -> bool:
         time.sleep(PAUSA_APOS_RAJADA)
         return True
 
-    primeiro = times.TIMES[0]
+    primeiro = times.times_da_liga(liga)[0]
     na_tela = ler_da_tela(painel, PAUSA_APOS_RAJADA)
-    bateu, semelhanca = confere(na_tela, mascara_do_template(painel, primeiro))
+    bateu, semelhanca = confere(na_tela, mascara_do_template(painel, primeiro, liga))
 
     if bateu:
         falar(f"      ancora OK: topo da lista e '{primeiro}' ({semelhanca:.3f})")
@@ -106,18 +193,22 @@ def ancorar(painel: str, falar=print) -> bool:
     return False
 
 
-def ir_para_time(painel: str, nome_do_time: str, falar=print) -> bool:
-    """Leva o cursor ate o time pedido. Devolve True so se confirmar na tela."""
-    posicao = times.indice_do_time(nome_do_time)      # ja valida o nome
-    alvo = mascara_do_template(painel, nome_do_time)
+def ir_para_time(painel: str, nome_do_time: str, falar=print, liga: str = None) -> bool:
+    """Leva o cursor ate o time pedido. Devolve True so se confirmar na tela.
 
-    falar(f"  -> '{nome_do_time}' (posicao {posicao}) no painel '{painel}'")
+    Espera a lista de times da liga certa ja aberta no painel."""
+    if liga is None:
+        liga = times.liga_do_time(nome_do_time)
+    posicao = times.indice_do_time(nome_do_time, liga)      # ja valida o nome
+    alvo = mascara_do_template(painel, nome_do_time, liga)
+
+    falar(f"  -> '{nome_do_time}' (posicao {posicao}, liga {liga}) no painel '{painel}'")
 
     for tentativa in range(1, TENTATIVAS + 1):
         if TENTATIVAS > 1:
             falar(f"    tentativa {tentativa}/{TENTATIVAS}")
 
-        if not ancorar(painel, falar):
+        if not ancorar(painel, falar, liga):
             continue
 
         if posicao > 0:
@@ -149,19 +240,32 @@ def qual_time_esta_selecionado(painel: str) -> tuple:
     Devolve (nome, semelhanca) ou (None, 0.0) se nao reconhecer nenhum.
     Util para diagnostico: em vez de so dizer "nao era o esperado", diz o que era.
     """
+    nome, _liga, valor = qual_time_e_liga(painel)
+    return nome, valor
+
+
+def qual_time_e_liga(painel: str) -> tuple:
+    """Como qual_time_esta_selecionado, mas diz tambem em que liga o painel esta.
+
+    Devolve (nome, liga, semelhanca). liga e None quando o time aparece nas
+    duas listas (Corinthians, Juventude, Parana): so pelo nome nao da para
+    saber qual delas esta aberta.
+    """
     na_tela = visao.ler_regiao(visao.regiao_do_painel(painel))
     if not visao.tem_texto(na_tela):
-        return None, 0.0
+        return None, None, 0.0
 
     melhor_nome, melhor_valor = None, 0.0
-    for nome in times.TIMES:
-        try:
-            valor = visao.sobreposicao(na_tela, mascara_do_template(painel, nome))
-        except FileNotFoundError:
-            continue
-        if valor > melhor_valor:
-            melhor_nome, melhor_valor = nome, valor
+    for liga in times.LIGAS:
+        for nome in times.times_da_liga(liga):
+            try:
+                valor = visao.sobreposicao(na_tela, mascara_do_template(painel, nome, liga))
+            except FileNotFoundError:
+                continue
+            if valor > melhor_valor:
+                melhor_nome, melhor_valor = nome, valor
 
     if melhor_valor < visao.LIMIAR_NOME_TIME:
-        return None, melhor_valor
-    return melhor_nome, melhor_valor
+        return None, None, melhor_valor
+    ligas = times.ligas_do_time(melhor_nome)
+    return melhor_nome, (ligas[0] if len(ligas) == 1 else None), melhor_valor

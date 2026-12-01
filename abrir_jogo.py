@@ -86,6 +86,7 @@ import teclado
 import visao
 
 TEMPLATE_LIGA_CASA = "templates/liga_casa_brasileirao.png"
+TEMPLATE_LIGA_CASA_B = "templates/liga_casa_brasileirao_b.png"   # Serie B do jogo
 
 # user32.dll e a parte do Windows que cuida de janelas e teclado.
 user32 = ctypes.windll.user32
@@ -130,6 +131,10 @@ def carregar_templates() -> dict:
     templates = {nome: visao.carregar_template(f"templates/abertura_{nome}.png")
                  for nome in visao.REGIOES_ABERTURA}
     templates["liga"] = visao.mascara_texto_verde(Image.open(TEMPLATE_LIGA_CASA))
+    # O jogo reabre com a ultima liga usada em destaque: pode ser a Serie B.
+    liga_b = Path(TEMPLATE_LIGA_CASA_B)
+    templates["liga_b"] = ([visao.mascara_texto_verde(Image.open(liga_b))]
+                           if liga_b.is_file() else [])
     return templates
 
 
@@ -147,9 +152,10 @@ def reconhecer(tela: Image.Image, templates: dict):
         return f"lado_{lado}"
 
     mascara = visao.mascara_texto_verde(tela.crop(visao.REGIAO_NOME_CASA))
-    if visao.tem_texto(mascara) and \
-            visao.sobreposicao(mascara, templates["liga"]) >= visao.LIMIAR_NOME_TIME:
-        return "ligas"
+    if visao.tem_texto(mascara) and any(
+            visao.sobreposicao(mascara, t) >= visao.LIMIAR_NOME_TIME
+            for t in [templates["liga"]] + templates.get("liga_b", [])):
+        return "ligas"   # Serie A ou Serie B do jogo em destaque
     return None
 
 

@@ -15,8 +15,12 @@ TIMES, sobe com o Voltar, fotografa e desce de novo com o Confirmar - deixando
 o jogo no mesmo estado em que o encontrou.
 
 COMO USAR:
-    python calibrar_ligas.py casa
+    python calibrar_ligas.py casa          (Brasileirao Serie A)
     python calibrar_ligas.py fora
+    python calibrar_ligas.py casa b        (Brasileirao Serie B do jogo)
+    python calibrar_ligas.py fora b
+
+Para a Serie B, deixe a Serie B em destaque (ou a lista de times dela aberta).
 
 O painel correspondente precisa estar ATIVO com a liga certa em destaque.
 Tanto faz ele estar na lista de TIMES ou ja na lista de LIGAS: o script
@@ -33,16 +37,28 @@ import sys
 import time
 from pathlib import Path
 
+from PIL import Image
+
 import navegar
 import teclado
+import times
 import visao
 
 PAINEL = sys.argv[1].strip().lower() if len(sys.argv) > 1 else PAINEL_PADRAO
 if PAINEL not in ("casa", "fora"):
     print(f"ERRO: painel deve ser 'casa' ou 'fora', recebi '{PAINEL}'.")
     sys.exit(1)
+LIGA = sys.argv[2].strip().upper() if len(sys.argv) > 2 else "A"
+if LIGA not in times.LIGAS:
+    print(f"ERRO: liga deve ser 'a' ou 'b', recebi '{sys.argv[2]}'.")
+    sys.exit(1)
 
-DESTINO = Path(f"templates/liga_{PAINEL}_brasileirao.png")
+DESTINO = navegar.caminho_do_template_liga(PAINEL, LIGA)
+NOME_LIGA = times.NOME_DA_LIGA[LIGA]
+
+# A foto da outra liga nao pode ser quase identica a esta: "Serie A" e "Serie B"
+# diferem numa letra, mas a mesma liga fotografada duas vezes da ~0.997.
+MAXIMO_PARECIDA_COM_A_OUTRA = 0.99
 
 
 def contagem_regressiva(segundos: int) -> None:
@@ -54,9 +70,9 @@ def contagem_regressiva(segundos: int) -> None:
 
 def main() -> int:
     print("=" * 66)
-    print(f"  CALIBRACAO DA LIGA  --  painel '{PAINEL}'")
+    print(f"  CALIBRACAO DA LIGA  --  painel '{PAINEL}', {NOME_LIGA}")
     print("=" * 66)
-    print(f"\nDeixe o painel '{PAINEL.upper()}' ATIVO, com o Brasileirao Serie A")
+    print(f"\nDeixe o painel '{PAINEL.upper()}' ATIVO, com o {NOME_LIGA}")
     print("em destaque. Tanto faz estar na lista de TIMES ou na de LIGAS.\n")
     contagem_regressiva(SEGUNDOS_CONTAGEM)
 
@@ -94,6 +110,17 @@ def main() -> int:
         print("      Nao ha nada destacado ali para virar template.")
         return 1
 
+    outra = "B" if LIGA == "A" else "A"
+    caminho_outra = navegar.caminho_do_template_liga(PAINEL, outra)
+    if caminho_outra.is_file():
+        parecida = visao.sobreposicao(visao.mascara_texto_verde(recorte),
+                                      visao.mascara_texto_verde(Image.open(caminho_outra)))
+        if parecida >= MAXIMO_PARECIDA_COM_A_OUTRA:
+            print(f"      FALHOU - o que esta em destaque e igual ao template da "
+                  f"{times.NOME_DA_LIGA[outra]} ({parecida:.3f}).")
+            print(f"      Deixe a {NOME_LIGA} em destaque e rode de novo. Nada foi salvo.")
+            return 1
+
     DESTINO.parent.mkdir(parents=True, exist_ok=True)
     recorte.save(DESTINO)
     print(f"      template salvo ({marcados} pixels de texto)")
@@ -119,7 +146,7 @@ def main() -> int:
     print("\n" + "-" * 66)
     print(f"RESULTADO: OK - template salvo em {DESTINO}")
     print("-" * 66)
-    print("ABRA esse arquivo e confirme que ele mostra 'Brasileirao Serie A'.")
+    print(f"ABRA esse arquivo e confirme que ele mostra '{NOME_LIGA}'.")
     print("O script sabe em que nivel esta, mas nao sabe LER o que capturou -")
     print("se outra liga estivesse em destaque, ele salvaria ela sem reclamar.")
     return 0

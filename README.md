@@ -103,7 +103,7 @@ Por isso o jogo precisa estar como foi calibrado:
 | Idioma do PES | Português |
 | Menu do sider | **"Menu 2"** — apague as outras pastas de `content\rndmenu` do sider (o script avisa se sobrar alguma) |
 | Controles | Teclado no padrão do jogo |
-| Times | Todos dentro de "Brasileirão Série A", na ordem de `times.py` |
+| Times | Os do site dentro de "Brasileirão Série A", na ordem de `times.py`; os da liga de base na "Brasileirão Série B" do jogo (logo abaixo na lista de ligas), na ordem calibrada em `templates/times_b/ordem.json` |
 
 Se algo for diferente (outra resolução, outro tema, outra fonte), os templates
 não vão bater e é preciso **recalibrar** — veja a seção 3.
@@ -344,11 +344,24 @@ jogo aberto na tela certa:
 |---|---|
 | `python calibrar_times.py` | na lista de times — fotografa o nome de cada time |
 | `python calibrar_ligas.py casa` / `fora` | com o painel da liga ativo |
+| `python calibrar_times.py casa b` / `fora b` | na lista de times da **Série B do jogo** — fotografa e lê (OCR) cada nome, grava a ordem em `templates/times_b/ordem.json` |
+| `python calibrar_ligas.py casa b` / `fora b` | com a **Brasileirão Série B** em destaque na lista de ligas |
 | `python calibrar_painel.py intervalo` | no painel escuro do intervalo |
 | `python calibrar_painel.py fim` | no painel escuro de fim de jogo |
 | `python calibrar_painel.py replay` | durante um replay, com a caixa de informação na tela |
 | `python calibrar_painel.py formacao` | na tela de formação, já parada |
 | `python calibrar_painel.py registro` | na tela "Registro individual de jogo" |
+
+**Série B do jogo (liga de base).** Cada time é escolhido na liga em que está:
+os do site na Série A do jogo, os demais na Série B (quem está nas duas, como
+o Corinthians, joga pela A). Da lista de ligas, o script confirma a liga em
+destaque e confere **pelo time que aparece** (os times da Série B do jogo só
+existem lá); se for a outra liga, volta, desce ou sobe uma posição e confere
+de novo. Calibrar o nome da Série B (`calibrar_ligas.py ... b`) é opcional:
+com ele, o script acerta a liga antes de confirmar. Os **times** da Série B
+precisam estar calibrados nos dois paineis. Quando o Editor
+PES renomear ou trocar times da Série B, ponha os nomes novos em
+`times.NOMES_CONHECIDOS_B` e rode o `calibrar_times.py ... b` de novo.
 
 Os templates de abertura (`templates/abertura_*.png`) são recortes da tela
 de título, aviso, menu e submenu. Se não baterem, `abrir_jogo.py --medir` vai

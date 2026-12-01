@@ -854,9 +854,16 @@ def agrupar(valores, tolerancia):
 def ler_notas(ocr, telas, avisos: Avisos):
     """Uma lista por lado. A mesma linha em quadros da mesma tela esta na
     mesma altura, entao junta os votos por altura; entre telas (se a lista
-    rolou), junta pelo nome."""
-    jogadores = {"casa": {}, "fora": {}}      # chave do nome -> votos
-    for tela in telas:
+    rolou), junta pelo nome.
+
+    Nome repetido no time (o Vitoria tem dois "Paulinho", camisas 2 e 8):
+    juntar so pelo nome misturava os dois, e camisa e nota saiam "em
+    duvida". A chave leva tambem a camisa lida na linha; no fim, chaves do
+    mesmo nome que nunca aparecem na MESMA tela sao o mesmo jogador (camisa
+    mal lida numa das telas) e se juntam. Duas linhas na mesma tela sao
+    sempre dois jogadores."""
+    jogadores = {"casa": {}, "fora": {}}      # nome#camisa -> votos
+    for i_tela, tela in enumerate(telas):
         for lado in ("casa", "fora"):
             x_ini = NOTAS_X_INICIO_NOME[lado]
             candidatas = [ln for linhas in tela.linhas for ln in linhas
@@ -898,15 +905,41 @@ def ler_notas(ocr, telas, avisos: Avisos):
                         nomes += ler_pecas(ocr, [painel.crop((x0, round(y - 12), x1, round(y + 12)))],
                                            painel.crop(CAIXA_TITULO_FIM))[0]
                     nome, _ = votar_nome(nomes)
-                chave = chave_nome(nome) if nome else f"?{tela.quadros[0][0]}:{y:.0f}"
+                if nome:
+                    chave = f"{chave_nome(nome)}#{votar(numeros)[0]}"
+                else:
+                    chave = f"?{tela.quadros[0][0]}:{y:.0f}"
                 j = jogadores[lado].setdefault(chave, {"nomes": [], "numeros": [], "notas": [],
-                                                       "estrela": 0, "tracos": 0, "quadros": 0})
+                                                       "estrela": 0, "tracos": 0, "quadros": 0,
+                                                       "telas": set()})
                 j["nomes"] += nomes
                 j["numeros"] += numeros
                 j["notas"] += notas
                 j["estrela"] += estrelas
                 j["tracos"] += tracos
                 j["quadros"] += len(tela.quadros)
+                j["telas"].add(i_tela)
+
+    # Mesmo nome com camisas diferentes: junta o que nunca dividiu uma tela.
+    # Mais lido primeiro, para a camisa mal lida cair no jogador certo.
+    for lado in ("casa", "fora"):
+        por_nome = defaultdict(list)
+        for chave in jogadores[lado]:
+            if not chave.startswith("?"):
+                por_nome[chave.rsplit("#", 1)[0]].append(chave)
+        for chaves in por_nome.values():
+            chaves.sort(key=lambda c: -jogadores[lado][c]["quadros"])
+            ficam = []
+            for chave in chaves:
+                j = jogadores[lado][chave]
+                dono = next((d for d in ficam if not jogadores[lado][d]["telas"] & j["telas"]), None)
+                if dono is None:
+                    ficam.append(chave)
+                    continue
+                for campo in ("nomes", "numeros", "notas", "estrela", "tracos", "quadros"):
+                    jogadores[lado][dono][campo] += j[campo]
+                jogadores[lado][dono]["telas"] |= j["telas"]
+                del jogadores[lado][chave]
 
     # Linha cujo nome empatou numa tela ("Elano ou Etano", "Pepe" curto) vira
     # um jogador "?" a parte, e o mesmo jogador saia duas vezes. A camisa nao
@@ -924,7 +957,9 @@ def ler_notas(ocr, telas, avisos: Avisos):
                 dono = jogadores[lado][por_numero[numero]]
                 for campo in ("nomes", "numeros", "notas", "estrela", "tracos", "quadros"):
                     dono[campo] += sem_nome[campo]
+                dono["telas"] |= sem_nome["telas"]
 
+    # "_telas" serve so ao juntar_notas_repetidas e sai do .json (extrair).
     notas = {"casa": [], "fora": []}
     for lado in ("casa", "fora"):
         for j in jogadores[lado].values():
@@ -937,7 +972,8 @@ def ler_notas(ocr, telas, avisos: Avisos):
                 if problema:
                     avisos.add(f"notas ({lado}), jogador {nome or '?'}: {campo} {problema}")
             notas[lado].append({"numero": numero, "jogador": nome, "nota": nota,
-                                "melhor_em_campo": j["estrela"] * 2 > j["quadros"]})
+                                "melhor_em_campo": j["estrela"] * 2 > j["quadros"],
+                                "_telas": j["telas"]})
     return notas
 
 
@@ -1377,7 +1413,7 @@ def normalizar_time(nome, lado: str, avisos: Avisos):
         return times.nome_oficial(nome)
     except ValueError:
         pass
-    oficiais = {times.normalizar(t): t for t in times.TIMES}
+    oficiais = {times.normalizar(t): t for t in times.todos_os_times()}
     parecido = get_close_matches(times.normalizar(nome), list(oficiais), n=1, cutoff=0.8)
     if parecido:
         return oficiais[parecido[0]]
@@ -1609,15 +1645,23 @@ def corrigir_nomes(casa, fora, eventos, notas, avisos: Avisos):
 def juntar_notas_repetidas(notas: dict, avisos: Avisos):
     """O OCR le o mesmo nome com grafias diferentes em telas diferentes
     ("Samuel Eto'o" / "Samuel Etoo"), entao ler_notas nao junta as duas
-    linhas; depois da correcao pelo elenco elas tem o mesmo nome. Junta."""
+    linhas; depois da correcao pelo elenco elas tem o mesmo nome. Junta.
+
+    Menos quando as duas linhas apareceram na mesma tela: ai sao dois
+    jogadores com o mesmo nome (os dois "Paulinho" do Vitoria)."""
     for lado, lista in notas.items():
         unicos = {}
         for n in lista:
             chave = chave_nome(n["jogador"]) if n["jogador"] else None
-            if chave is None or chave not in unicos:
-                unicos[chave if chave else id(n)] = n
+            dono = None
+            if chave is not None:
+                dono = next((d for k, d in unicos.items()
+                             if k[0] == chave and not d.get("_telas", set()) & n.get("_telas", set())),
+                            None)
+            if dono is None:
+                unicos[(chave, id(n))] = n
                 continue
-            dono = unicos[chave]
+            dono["_telas"] = dono.get("_telas", set()) | n.get("_telas", set())
             for campo in ("numero", "nota"):
                 if dono[campo] is None:
                     dono[campo] = n[campo]
@@ -1781,6 +1825,9 @@ def extrair(video: Path, ocr: OCR, salvar_quadros: bool) -> dict:
     eventos = montar_eventos(itens, avisos)
     notas = ler_notas(ocr, por_aba["pontuacao"], avisos)
     corrigir_nomes(casa, fora, eventos, notas, avisos)
+    for lista in notas.values():
+        for n in lista:
+            n.pop("_telas", None)
     conferir_notas(notas, eventos, avisos)
     est = None
     if por_aba["estatisticas"]:
@@ -1821,13 +1868,18 @@ def caminho_json(video: Path) -> Path:
 
 
 def listar_videos():
+    """So os videos da RAIZ da pasta de videos, que e onde a NVIDIA grava.
+    Subpasta nao e jogo: Enviados/ e Nao enviar/ ja passaram, e o editor
+    dos gols da rodada (Enviados/_gols_da_rodada/_tmp/) tem cartelas e
+    cortes .mp4 que viravam .json de "jogo" sem time nem placar."""
     pasta = Path(PASTA_VIDEOS)
-    return sorted(p for p in pasta.rglob("*")
+    return sorted(p for p in pasta.iterdir()
                   if p.is_file() and p.suffix.lower() in EXTENSOES_VIDEO)
 
 
 def achar_video(arg: str) -> Path:
-    """Aceita caminho completo, ou so o nome do arquivo (procura nas subpastas)."""
+    """Aceita caminho completo, ou so o nome do arquivo (procura na raiz da
+    pasta de videos; nas subpastas nao: ja regravou .json enviado)."""
     p = Path(arg)
     if p.is_file():
         return p
@@ -1911,7 +1963,16 @@ def reler_jogadores(arquivo: str) -> int:
                        + avisos.lista)
     temporario = caminho.with_suffix(".json.tmp")
     temporario.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporario, caminho)
+    # Logo depois de criado, o .tmp fica preso uns instantes (antivirus?):
+    # o os.replace deu "arquivo sendo usado por outro processo" (2026-11-30).
+    for tentativa in range(10):
+        try:
+            os.replace(temporario, caminho)
+            break
+        except PermissionError:
+            if tentativa == 9:
+                raise
+            time.sleep(1)
     print(f"    {casa}: {len(jogadores.get('casa') or [])} jogador(es)  |  "
           f"{fora}: {len(jogadores.get('fora') or [])} jogador(es)")
     for aviso in avisos.lista:

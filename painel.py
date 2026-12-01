@@ -777,7 +777,7 @@ class Pedido(BaseHTTPRequestHandler):
             if rota == "/api/youtube/links":
                 return self._json(links_do_youtube())
             if rota == "/api/times":
-                return self._json(times.TIMES)
+                return self._json(times.todos_os_times())
             if rota == "/api/competicoes":
                 ligas = pedir_ao_site("/api/liga/ativas")
                 return self._json([{"id": l["ligaId"], "nome": l["nome"]} for l in ligas])

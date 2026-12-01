@@ -128,9 +128,11 @@ def tela_confere(caminho_template: str, regiao: tuple, minimo: int = 100) -> tup
 # --------------------------------------------------------------------------
 
 def listar_videos(pasta: Path) -> set:
-    """Todos os videos da pasta e subpastas. Set porque so importa QUAIS existem."""
+    """Os videos da raiz da pasta (a NVIDIA grava ali). Subpasta fica de fora:
+    o editor dos gols da rodada cria .mp4 em Enviados/ e um deles podia
+    passar por "video novo" da partida. Set porque so importa QUAIS existem."""
     return {
-        c for c in pasta.rglob("*")
+        c for c in pasta.iterdir()
         if c.is_file() and c.suffix.lower() in EXTENSOES_VIDEO
     }
 
@@ -261,7 +263,48 @@ def esperar_mostrando(segundos: float, rotulo: str) -> None:
     print(" " * 70, end="\r")
 
 
-def preparar_painel_casa(max_voltas: int = 3) -> bool:
+def entrar_na_liga(painel: str, liga: str, max_trocas: int = 2) -> bool:
+    """Da lista de LIGAS do painel, entra na lista de times de `liga`.
+
+    Com os nomes das duas ligas calibrados (calibrar_ligas.py ... b), deixa a
+    liga certa em destaque antes de confirmar. Sem eles, confirma o que estiver
+    em destaque e confere PELO TIME que aparece: os times da Serie B do jogo
+    so existem la, entao o nome diz em que liga entrei. Se for a outra, Voltar,
+    uma tecla (a Serie B fica logo abaixo da A) e confere de novo.
+    """
+    if all(navegar.caminho_do_template_liga(painel, l).is_file() for l in times.LIGAS):
+        if not navegar.ir_para_liga(painel, liga, falar=detalhe):
+            return False
+
+    for troca in range(max_trocas + 1):
+        teclado.confirmar()
+        time.sleep(SEGUNDOS_APOS_CONFIRMAR)
+        nome, liga_atual, s = navegar.qual_time_e_liga(painel)
+        if not nome:
+            detalhe(f"FALHOU - entrei numa lista de times que nao conheco no "
+                    f"painel '{painel}' ({s:.3f})")
+            return False
+        if liga_atual == liga or (liga_atual is None and liga in times.ligas_do_time(nome)):
+            detalhe(f"OK - {times.NOME_DA_LIGA[liga]} no painel '{painel}' "
+                    f"(cursor em '{nome}', {s:.3f})")
+            return True
+        if troca == max_trocas:
+            break
+        detalhe(f"o painel '{painel}' abriu a {times.NOME_DA_LIGA[liga_atual]} - "
+                f"voltando para a {times.NOME_DA_LIGA[liga]}")
+        teclado.voltar()
+        time.sleep(SEGUNDOS_APOS_CONFIRMAR)
+        passos = times.LIGAS.index(liga) - times.LIGAS.index(liga_atual)
+        if passos > 0:
+            teclado.baixo(passos)
+        else:
+            teclado.cima(-passos)
+        time.sleep(SEGUNDOS_APOS_CONFIRMAR)
+    detalhe(f"FALHOU - nao consegui abrir a {times.NOME_DA_LIGA[liga]} no painel '{painel}'")
+    return False
+
+
+def preparar_painel_casa(max_voltas: int = 3, liga: str = None) -> bool:
     """Leva o menu ate a LISTA DE TIMES do painel casa, venha de onde vier.
 
     A selecao tem varios niveis, e a execucao anterior pode ter parado em
@@ -275,21 +318,42 @@ def preparar_painel_casa(max_voltas: int = 3) -> bool:
     Antes eu exigia o estado certo e abortava no resto. Mas nenhum desses
     estados e ambiguo: em todos eu sei onde estou e qual e a saida. Exigir que
     voce arrumasse a tela na mao era rigidez, nao seguranca.
-    """
-    for tentativa in range(max_voltas + 1):
-        nome, s = navegar.qual_time_esta_selecionado("casa")
-        if nome:
-            if tentativa:
-                detalhe(f"painel casa pronto apos {tentativa} passo(s) - "
-                        f"cursor em '{nome}' ({s:.3f})")
-            return True
 
-        bateu, s = tela_confere(TEMPLATE_LIGA_CASA, visao.REGIAO_NOME_CASA)
-        if bateu:
-            detalhe(f"painel casa na lista de LIGAS ({s:.3f}) - entrando nos times")
-            teclado.confirmar()
+    Com `liga` ("A" ou "B" do jogo), a lista de times tem que ser a dessa
+    liga: se for a outra, Voltar sobe para a lista de ligas e entrar_na_liga()
+    entra na certa. Sem `liga`, qualquer uma serve.
+    """
+    trocas = 0
+    for tentativa in range(max_voltas + 1):
+        nome, liga_atual, s = navegar.qual_time_e_liga("casa")
+        if nome:
+            if liga is None or liga_atual == liga:
+                if tentativa:
+                    detalhe(f"painel casa pronto apos {tentativa} passo(s) - "
+                            f"cursor em '{nome}' ({s:.3f})")
+                return True
+            if trocas >= 2:
+                break
+            trocas += 1
+            # Outra liga, ou um time que esta nas duas (nao sei qual esta aberta):
+            # sobe para a lista de ligas e escolhe de la.
+            onde = (f"a lista da liga {liga_atual}" if liga_atual
+                    else f"'{nome}', que esta nas duas ligas")
+            detalhe(f"painel casa mostra {onde} - subindo para escolher a liga {liga}")
+            teclado.voltar()
             time.sleep(SEGUNDOS_APOS_CONFIRMAR)
             continue
+
+        liga_destacada, s = navegar.qual_liga_destacada("casa")
+        if liga_destacada:
+            detalhe(f"painel casa na lista de LIGAS ({s:.3f}) - entrando nos times")
+            if liga is None:
+                teclado.confirmar()
+                time.sleep(SEGUNDOS_APOS_CONFIRMAR)
+                continue
+            if entrar_na_liga("casa", liga):
+                return True
+            break
 
         if tentativa < max_voltas:
             detalhe("nao reconheci o painel casa - voltando um nivel")
@@ -318,9 +382,8 @@ def garantir_lista_de_times(painel: str) -> bool:
     if nome:
         return True
 
-    template = TEMPLATE_LIGA_CASA if painel == "casa" else TEMPLATE_LIGA
-    bateu, s = tela_confere(template, visao.regiao_do_painel(painel))
-    if not bateu:
+    liga, s = navegar.qual_liga_destacada(painel)
+    if not liga:
         detalhe(f"FALHOU - o painel '{painel}' nao mostra nem time nem a liga "
                 f"certa (semelhanca com a liga: {s:.3f})")
         detalhe("Causas possiveis, da mais provavel para a menos:")
@@ -333,7 +396,7 @@ def garantir_lista_de_times(painel: str) -> bool:
         return False
 
     detalhe(f"o painel '{painel}' estava na lista de LIGAS "
-            f"(Brasileirao, {s:.3f}) - entrando na lista de times")
+            f"({times.NOME_DA_LIGA[liga]}, {s:.3f}) - entrando na lista de times")
     teclado.confirmar()
     time.sleep(SEGUNDOS_APOS_CONFIRMAR)
 
@@ -345,29 +408,33 @@ def garantir_lista_de_times(painel: str) -> bool:
 
 
 def escolher_times(casa: str, fora: str) -> bool:
-    """Seleciona os dois times. Espera comecar na LISTA DE TIMES do painel casa."""
-    print("  [1] Time da casa")
-    if not preparar_painel_casa():
+    """Seleciona os dois times. Espera comecar na LISTA DE TIMES do painel casa.
+
+    Cada time e escolhido na liga do jogo em que esta (times.liga_do_time):
+    a Serie A do jogo para os times do site, a Serie B do jogo para a base.
+    """
+    liga_casa, liga_fora = times.liga_do_time(casa), times.liga_do_time(fora)
+    print(f"  [1] Time da casa ({times.NOME_DA_LIGA[liga_casa]})")
+    if not preparar_painel_casa(liga=liga_casa):
         return False
-    if not navegar.ir_para_time("casa", casa, falar=lambda m: print("  " + m)):
+    if not navegar.ir_para_time("casa", casa, falar=lambda m: print("  " + m),
+                                liga=liga_casa):
         return False
     teclado.confirmar()
     time.sleep(SEGUNDOS_APOS_CONFIRMAR)
 
-    # Confirmado o time da casa, o foco cai na LISTA DE LIGAS do painel fora.
-    print("  [2] Liga do visitante")
-    bateu, s = tela_confere(TEMPLATE_LIGA, visao.REGIAO_NOME_FORA)
-    if not bateu:
+    # Confirmado o time da casa, o foco cai na LISTA DE LIGAS do painel fora,
+    # com a ultima liga usada ali em destaque.
+    print(f"  [2] Liga do visitante ({times.NOME_DA_LIGA[liga_fora]})")
+    if not entrar_na_liga("fora", liga_fora):
         falhar_com_foto(
-            f"FALHOU - a liga destacada nao e o Brasileirao (semelhanca {s:.3f})",
-            "liga_visitante")
+            f"FALHOU - nao consegui abrir a {times.NOME_DA_LIGA[liga_fora]} "
+            f"no painel fora", "liga_visitante")
         return False
-    detalhe(f"OK - Brasileirao Serie A (semelhanca {s:.3f})")
-    teclado.confirmar()
-    time.sleep(SEGUNDOS_APOS_CONFIRMAR)
 
     print("  [3] Time visitante")
-    if not navegar.ir_para_time("fora", fora, falar=lambda m: print("  " + m)):
+    if not navegar.ir_para_time("fora", fora, falar=lambda m: print("  " + m),
+                                liga=liga_fora):
         return False
     teclado.confirmar()
     time.sleep(SEGUNDOS_APOS_CONFIRMAR)
@@ -1142,12 +1209,12 @@ def onde_o_pes_esta() -> tuple:
         if nome:
             return "times", f"lista de times do painel casa, cursor em '{nome}'"
         # Os tres niveis de onde preparar_painel_casa() sabe voltar sozinho.
-        if tela_confere(TEMPLATE_LIGA_CASA, visao.REGIAO_NOME_CASA)[0]:
+        if navegar.qual_liga_destacada("casa")[0]:
             return "times", "lista de ligas do painel casa"
         nome, _s = navegar.qual_time_esta_selecionado("fora")
         if nome:
             return "times", f"lista de times do painel fora, cursor em '{nome}'"
-        if tela_confere(TEMPLATE_LIGA, visao.REGIAO_NOME_FORA)[0]:
+        if navegar.qual_liga_destacada("fora")[0]:
             return "times", "lista de ligas do painel fora"
 
         tela = abrir_jogo.reconhecer(visao.capturar_tela(), templates)
@@ -1198,6 +1265,8 @@ def conferir_preparo(pasta: Path) -> bool:
 
     # Nomes e templates de TODOS os jogos, conferidos antes do primeiro apito:
     # melhor descobrir um nome errado agora do que na 8a partida, de madrugada.
+    # (O nome da Serie B na lista de ligas NAO precisa estar calibrado:
+    # entrar_na_liga() confere a liga pelo time que aparece.)
     for casa, fora, _ in jogos_da_fila():
         for painel, nome in (("casa", casa), ("fora", fora)):
             try:
