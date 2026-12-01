@@ -76,3 +76,9 @@ SITE_TOKEN = _arquivo.get("site", "token", fallback="").strip().strip('"')
 # ela, os nomes ficam como o OCR leu.
 _base = _arquivo.get("site", "base_jogadores", fallback="").strip().strip('"')
 BASE_JOGADORES = str(Path(_base).expanduser()) if _base else ""
+
+# Opcional: pasta do Editor PES. Com ela, antes de abrir o jogo o
+# abrir_jogo.py poe no save a escalacao ativa de cada time do site (formacao,
+# titulares e banco). Vazio = nao mexe nas escalacoes (quem nao tem o editor).
+_editor = _arquivo.get("editor", "pasta", fallback="").strip().strip('"')
+PASTA_EDITOR = str(Path(_editor).expanduser()) if _editor else ""

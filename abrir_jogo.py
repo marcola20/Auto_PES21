@@ -82,6 +82,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import escalacoes_site
 import teclado
 import visao
 
@@ -424,6 +425,11 @@ def abrir_ate_as_ligas() -> bool:
     if not conferir_preparo():
         return False
     templates = carregar_templates()
+    if escalacoes_site.PASTA_EDITOR:
+        # O jogo so le o save ao abrir: e agora, com ele fechado, que a
+        # escalacao do site entra. Se falhar, abre com a do save mesmo.
+        print("  [0] Escalacoes do site (Editor PES)")
+        escalacoes_site.aplicar()
     return abrir_sider_e_pes() and navegar_ate_as_ligas(templates)
 
 
