@@ -459,6 +459,12 @@ function preencherRodadasYoutube() {
   select.replaceChildren(...(c?.rodadas || []).map((r) => criar("option", { value: r.valor }, r.rotulo)));
   if (c?.rodadas.some((r) => r.valor === atual)) select.value = atual;
   $("#yt-playlist").textContent = c ? (c.playlist ? `Playlist: ${c.playlist}` : "Esta competição não tem playlist.") : "";
+  // Liga de Base: sempre não listado (as outras opções ficam travadas).
+  const radios = document.querySelectorAll("input[name=yt-modo]");
+  for (const r of radios) r.disabled = !!c?.nao_listado && r.value !== "nao_listado";
+  if (c?.nao_listado) $("input[name=yt-modo][value=nao_listado]").checked = true;
+  else if ($("input[name=yt-modo][value=nao_listado]").checked) $("input[name=yt-modo][value=estreia]").checked = true;
+  atualizarCamposDoModo();
   try { localStorage.setItem("yt-competicao", $("#yt-competicao").value); } catch {}
 }
 
@@ -570,7 +576,7 @@ function mostrarPlanoYoutube() {
   for (const { titulo, quando } of itens) {
     const texto = quando
       ? quando.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "")
-      : "privado";
+      : (montarModo() === "nao_listado" ? "não listado" : "privado");
     lista.append(criar("li", {}, criar("span", { class: "quando" }, texto), criar("span", { class: "titulo-yt" }, titulo)));
   }
   if (!itens.length) lista.append(criar("li", { class: "nota" }, "Marque os vídeos acima para ver o plano."));
@@ -583,8 +589,16 @@ function mostrarPlanoYoutube() {
 $("#yt-competicao").addEventListener("change", () => { preencherRodadasYoutube(); mostrarPlanoYoutube(); });
 $("#yt-rodada").addEventListener("change", mostrarPlanoYoutube);
 for (const id of ["#yt-data", "#yt-hora", "#yt-intervalo"]) $(id).addEventListener("input", mostrarPlanoYoutube);
+function montarModo() {
+  return document.querySelector("input[name=yt-modo]:checked")?.value || "estreia";
+}
+
+function atualizarCamposDoModo() {
+  $("#yt-campos-estreia").classList.toggle("escondido", montarModo() !== "estreia");
+}
+
 document.querySelectorAll("input[name=yt-modo]").forEach((r) => r.addEventListener("change", () => {
-  $("#yt-campos-estreia").classList.toggle("escondido", r.value === "privado" && r.checked);
+  atualizarCamposDoModo();
   mostrarPlanoYoutube();
 }));
 $("#yt-recarregar").addEventListener("click", carregarYoutube);
@@ -630,7 +644,7 @@ function mostrarLinks() {
   for (const v of videos.slice(0, mostrar)) {
     const campo = criar("input", { type: "url", value: v.link, placeholder: "https://youtu.be/…", "aria-label": `Link do vídeo ${v.titulo}` });
     const [classe, texto] = v.no_site ? ["ok", "no site"] : v.link ? ["pendente", "falta atribuir"] : ["revisar", "sem link"];
-    const quando = v.estreia === "privado" ? "privado" : `estreia ${v.estreia.slice(8, 10)}/${v.estreia.slice(5, 7)} ${v.estreia.slice(11)}`;
+    const quando = v.estreia === "privado" || v.estreia === "nao listado" ? v.estreia.replace("nao", "não") : `estreia ${v.estreia.slice(8, 10)}/${v.estreia.slice(5, 7)} ${v.estreia.slice(11)}`;
     lista.append(criar("li", {},
       criar("div", { class: "jogo-fila" },
         criar("span", { class: "titulo-yt" }, v.titulo || v.arquivo),

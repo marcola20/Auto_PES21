@@ -1689,11 +1689,18 @@ def serie_da_partida(casa, fora, competicao=None):
     times da Serie B tambem se enfrentam na Copa.
 
     Sem ela, a regra pelos times: so ha serie quando os dois sao da mesma.
-    A x B, ou time que so completa a liga -> None."""
+    A x B, ou time que so completa a liga -> None.
+
+    Liga de base ("Liga de Base 2011", ou os dois times entre os 10 da base na
+    Serie B do jogo) -> "BASE": e assim que o site chama a divisao."""
     if competicao:
+        if re.search(r"liga\s+de\s+base", times.normalizar(competicao)):
+            return "BASE"
         m = re.search(r"\bs[eé]rie\s+([ab])\b", competicao, re.IGNORECASE)
         return m.group(1).upper() if m else None
     try:
+        if times.eh_da_base(casa) and times.eh_da_base(fora):
+            return "BASE"
         serie = times.serie_do_time(casa)
         return serie if serie and serie == times.serie_do_time(fora) else None
     except (ValueError, TypeError):

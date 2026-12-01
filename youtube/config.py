@@ -122,6 +122,16 @@ COMPETICOES = {
         "descricao": PASTA_PROJETO / "descricao_copa.txt",
         "miniatura": PASTA_PROJETO / "capa_copa.jpg",
     },
+    # Liga de base (vitrine do draft): sempre NAO LISTADO, sem data e sem capa
+    # (o YouTube escolhe a miniatura). Turno unico de 10 times = 9 rodadas.
+    "base": {
+        "nome": "Liga de Base",
+        "playlist": f"Liga de Base | {TEMPORADA}ª Temporada | {EDICAO}ª Edição",
+        "rodadas": [str(n) for n in range(1, 10)],
+        "descricao": PASTA_PROJETO / "descricao_base.txt",
+        "miniatura": None,
+        "nao_listado": True,
+    },
     "supercopa": {
         "nome": "Supercopa",
         "playlist": None,          # a Supercopa nao tem playlist

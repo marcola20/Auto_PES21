@@ -94,6 +94,17 @@ def _ler_times_b() -> list:
 TIMES_B = _ler_times_b()
 
 
+# Os 10 primeiros da Serie B do jogo (na ordem da tela de selecao) sao a liga
+# de base; os outros 10 guardam os veteranos sem clube.
+TIMES_NA_BASE = 10
+
+
+def eh_da_base(nome: str) -> bool:
+    """O time e um dos 10 da liga de base?"""
+    alvo = normalizar(nome)
+    return any(normalizar(t) == alvo for t in TIMES_B[:TIMES_NA_BASE])
+
+
 def times_da_liga(liga: str) -> list:
     if liga == LIGA_A:
         return TIMES

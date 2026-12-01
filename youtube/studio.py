@@ -53,6 +53,7 @@ SELETORES = {
     "proximo": "#next-button",
     "privacidade_expandir": "#first-container-expand-button",
     "privado": 'tp-yt-paper-radio-button[name="PRIVATE"]',
+    "nao_listado": 'tp-yt-paper-radio-button[name="UNLISTED"]',
     "programar_expandir": "#second-container-expand-button",
     "data_abrir": "#datepicker-trigger",
     "data_campo": "ytcp-date-picker tp-yt-paper-input input",
@@ -337,8 +338,9 @@ class Studio:
 
     def enviar(self, video: Path, titulo: str, descricao: str, playlist: str | None,
                estreia: datetime | None, miniatura: Path | None = None,
-               pausar: bool = False) -> str | None:
-        """estreia=None sobe o video como PRIVADO, sem agendar nada.
+               pausar: bool = False, nao_listado: bool = False) -> str | None:
+        """estreia=None sobe o video como PRIVADO, sem agendar nada; com
+        nao_listado=True, como NAO LISTADO (liga de base: so quem tem o link ve).
 
         Clica em Programar sem esperar o upload chegar a 100%: o envio continua
         na aba, que fica em self.enviando, e o proximo video abre em outra.
@@ -363,7 +365,7 @@ class Studio:
         self._passo("selecionar arquivo")
         self._selecionar_arquivo(video)
 
-        self.preencher(titulo, descricao, playlist, estreia, miniatura)
+        self.preencher(titulo, descricao, playlist, estreia, miniatura, nao_listado)
 
         if estreia is not None and estreia < datetime.now() + timedelta(minutes=config.MINUTOS_MARGEM_MINIMA):
             raise self._erro(f"a estreia ({estreia:%H:%M}) ficou perto demais do horario atual")
@@ -421,7 +423,8 @@ class Studio:
                          f"(texto da area: {visto['texto'][:80]!r})")
 
     def preencher(self, titulo: str, descricao: str, playlist: str | None,
-                  estreia: datetime | None, miniatura: Path | None = None) -> None:
+                  estreia: datetime | None, miniatura: Path | None = None,
+                  nao_listado: bool = False) -> None:
         """Tudo da janela de upload aberta, menos o clique final."""
         p = self.pagina
 
@@ -459,18 +462,19 @@ class Studio:
             raise self._erro("nao cheguei na etapa Visibilidade")
 
         if estreia is None:
-            self._passo("visibilidade: privado")
-            privado = p.locator(SELETORES["privado"]).first
-            if not privado.is_visible():
+            chave, rotulo = ("nao_listado", "Não listado") if nao_listado else ("privado", "Privado")
+            self._passo(f"visibilidade: {rotulo.lower()}")
+            opcao = p.locator(SELETORES[chave]).first
+            if not opcao.is_visible():
                 # "Salvar ou publicar" ja vem aberto; so expande se um dia nao vier.
                 expandir = p.locator(SELETORES["privacidade_expandir"]).first
                 if expandir.count() and expandir.is_visible():
                     expandir.click()
                     p.wait_for_timeout(800)
-            privado = self._visivel(SELETORES["privado"])
-            privado.click()
-            if not _marcado(privado):
-                raise self._erro('a opcao "Privado" nao ficou marcada')
+            opcao = self._visivel(SELETORES[chave])
+            opcao.click()
+            if not _marcado(opcao):
+                raise self._erro(f'a opcao "{rotulo}" nao ficou marcada')
             return
 
         self._agendar_estreia(estreia)

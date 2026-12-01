@@ -362,8 +362,15 @@ def ler_descricao(competicao: str) -> str:
     return texto
 
 
-def achar_miniatura(competicao: str) -> Path:
+def eh_nao_listado(competicao: str) -> bool:
+    """Liga de base: sobe NAO LISTADO, sem data (nem pergunta o modo)."""
+    return bool(config.COMPETICOES[competicao].get("nao_listado"))
+
+
+def achar_miniatura(competicao: str) -> Path | None:
     arq = config.COMPETICOES[competicao]["miniatura"]
+    if arq is None:
+        return None   # competicao sem capa: o YouTube escolhe a miniatura
     if not arq.is_file():
         sys.exit(f"ERRO: nao achei a capa {arq.name} em {arq.parent}.\n"
                  f"       Coloque o arquivo la ou mude o caminho em config.py.")
@@ -380,7 +387,8 @@ def montar_plano(horarios, competicao, rodada, inicio, intervalo=None):
         estreia = None if inicio is None else inicio + timedelta(minutes=i * intervalo)
         for video in grupo:
             titulo = f"{video.stem} | {rotulo_rodada(rodada)} | {nome}"
-            plano.append({"video": video, "titulo": titulo, "estreia": estreia})
+            plano.append({"video": video, "titulo": titulo, "estreia": estreia,
+                          "nao_listado": eh_nao_listado(competicao)})
     return plano
 
 
@@ -418,20 +426,28 @@ def avisos_de_duracao(plano) -> list[str]:
     return avisos
 
 
-def mostrar_plano(plano, playlist, miniatura: Path) -> None:
+def sem_data(item) -> str:
+    return "nao listado " if item.get("nao_listado") else "privado     "
+
+
+def mostrar_plano(plano, playlist, miniatura: Path | None) -> None:
     print()
     print(f"Playlist: {playlist if playlist else '(nenhuma - competicao sem playlist)'}")
-    falta = "" if miniatura.is_file() else "   <-- ESTE ARQUIVO NAO EXISTE"
-    print(f"Miniatura: {miniatura.name}{falta}")
+    if miniatura is None:
+        print("Miniatura: (nenhuma - o YouTube escolhe)")
+    else:
+        falta = "" if miniatura.is_file() else "   <-- ESTE ARQUIVO NAO EXISTE"
+        print(f"Miniatura: {miniatura.name}{falta}")
     if plano and plano[0]["estreia"] is None:
-        print("Videos PRIVADOS (sem data), nao e conteudo para criancas.")
+        modo = "NAO LISTADOS" if plano[0].get("nao_listado") else "PRIVADOS"
+        print(f"Videos {modo} (sem data), nao e conteudo para criancas.")
     else:
         print(f"Estreia com contagem de {config.CONTAGEM_REGRESSIVA}, tema {config.TEMA_ESTREIA}, "
               f"nao e conteudo para criancas.")
     print()
     for i, item in enumerate(plano, 1):
         tamanho_gb = item["video"].stat().st_size / 1024**3
-        quando = f"{item['estreia']:%d/%m %H:%M}" if item["estreia"] else "privado     "
+        quando = f"{item['estreia']:%d/%m %H:%M}" if item["estreia"] else sem_data(item)
         duracao = formatar_duracao(duracao_segundos(item["video"]))
         print(f"  {i:>2}. {quando}  {item['titulo']}   ({duracao}, {tamanho_gb:.1f} GB)")
     avisos = avisos_de_duracao(plano)
@@ -476,7 +492,8 @@ def registrar(item, link: str | None) -> None:
         w = csv.writer(f, delimiter=";")
         if novo:
             w.writerow(COLUNAS_HISTORICO)
-        estreia = f"{item['estreia']:%Y-%m-%d %H:%M}" if item["estreia"] else "privado"
+        estreia = (f"{item['estreia']:%Y-%m-%d %H:%M}" if item["estreia"]
+                   else "nao listado" if item.get("nao_listado") else "privado")
         info = item["video"].stat()
         gravado_em = datetime.fromtimestamp(info.st_mtime).isoformat(timespec="seconds")
         w.writerow([f"{datetime.now():%Y-%m-%d %H:%M}", item["video"].name,
@@ -569,6 +586,7 @@ def listar_em_json() -> int:
         "chave": chave,
         "nome": c["nome"],
         "playlist": c["playlist"],
+        "nao_listado": bool(c.get("nao_listado")),
         "rodadas": [{"valor": r, "rotulo": rotulo_rodada(r)} for r in c["rodadas"]],
     } for chave, c in config.COMPETICOES.items()]
     videos = []
@@ -640,7 +658,8 @@ def ler_plano(caminho: str, videos: list[Path]) -> tuple:
     if not horarios:
         raise ValueError("nenhum video escolhido")
 
-    if dados.get("modo") == "privado":
+    # Liga de base: sempre nao listado, seja qual for o modo que veio.
+    if dados.get("modo") in ("privado", "nao_listado") or eh_nao_listado(competicao):
         return competicao, rodada, horarios, None, None
     if dados.get("modo") != "estreia":
         raise ValueError(f"modo deve ser 'estreia' ou 'privado', veio {dados.get('modo')!r}")
@@ -700,7 +719,10 @@ def main() -> int:
         rodada = perguntar_rodada(competicao)
         horarios = perguntar_ordem(videos)
         # No modo privado nao ha o que agendar, entao nem pergunta data e horario.
-        if perguntar_modo() == "estreia":
+        if eh_nao_listado(competicao):
+            print("Liga de Base: os videos sobem NAO LISTADOS, sem data.")
+            inicio, intervalo = None, None
+        elif perguntar_modo() == "estreia":
             inicio = perguntar_inicio()
             # Com um horario so (todos juntos), nao ha intervalo a perguntar.
             intervalo = perguntar_intervalo() if len(horarios) > 1 else None
@@ -737,12 +759,13 @@ def main() -> int:
             for i, item in enumerate(plano, 1):
                 print(f"\n[{i}/{len(plano)}] {item['titulo']}")
                 link = s.enviar(item["video"], item["titulo"], descricao, playlist,
-                                item["estreia"], miniatura, pausar=args.pausar)
+                                item["estreia"], miniatura, pausar=args.pausar,
+                                nao_listado=item["nao_listado"])
                 # Ja no historico: o upload ainda pode estar rodando, mas o
                 # video nao sobe de novo nem se o robo parar agora.
                 registrar(item, link)
                 feitos += 1
-                print("      OK: privado" if item["estreia"] is None
+                print(f"      OK: {sem_data(item).strip()}" if item["estreia"] is None
                       else f"      OK: estreia {item['estreia']:%d/%m %H:%M}")
                 print("      (o upload continua na aba dele; sigo para o proximo)")
                 if link:

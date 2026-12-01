@@ -313,6 +313,16 @@ python upar_videos.py    # pergunta competição, rodada, ordem e horário
 
 Detalhes (playlists, descrições, capas, opções): [youtube/README.md](youtube/README.md).
 
+**Liga de Base** (vitrine do draft, jogada na Série B do jogo): a competição
+`Liga de Base` sobe sempre **não listado**, sem data e sem capa (o YouTube
+escolhe a miniatura), com o título `Casa vs Fora | Nª Rodada | Liga de Base`
+e a descrição de `youtube/descricao_base.txt`. Antes do primeiro envio, crie
+no canal a playlist `Liga de Base | Tª Temporada | Eª Edição` (mesma
+temporada e edição do `caminhos.ini`; pode ser não listada também) — sem ela
+o envio para. Na fila, a competição "Liga de Base …" do site faz o resultado
+ir com a série `BASE`; sem competição, vale se os dois times são da base (os
+10 primeiros da Série B do jogo).
+
 **Vindo do RPA_Youtube?** Com ele na mesma pasta que o Auto_PES21, a aba
 YouTube do painel mostra o botão **Trazer do RPA_Youtube**, que traz o login
 do canal (`perfil_chrome`) e o `historico.csv` (**importante**: é ele que
