@@ -313,8 +313,14 @@ python upar_videos.py    # pergunta competição, rodada, ordem e horário
 
 Detalhes (playlists, descrições, capas, opções): [youtube/README.md](youtube/README.md).
 
-**Liga de Base** (vitrine do draft, jogada na Série B do jogo): a competição
-`Liga de Base` sobe sempre **não listado**, sem data e sem capa (o YouTube
+**Modos de subir:** *Estreia* (programada, com contagem regressiva),
+*Programado* (sem estreia: fica privado e vira público sozinho no horário),
+*Privado* (sem data) e *Não listado* (sem data, só quem tem o link vê). O
+YouTube só programa vídeo público, então não existe "não listado programado".
+
+**Liga de Base** (vitrine do draft, jogada na Série B do jogo, turno e returno,
+rodadas 1 a 18): a competição `Liga de Base` sobe **não listado** por padrão
+(ou **programado**, para soltar no horário da rodada), sem capa (o YouTube
 escolhe a miniatura), com o título `Casa vs Fora | Nª Rodada | Liga de Base`
 e a descrição de `youtube/descricao_base.txt`. Antes do primeiro envio, crie
 no canal a playlist `Liga de Base | Tª Temporada | Eª Edição` (mesma

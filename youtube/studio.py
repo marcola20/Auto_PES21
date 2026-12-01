@@ -338,9 +338,11 @@ class Studio:
 
     def enviar(self, video: Path, titulo: str, descricao: str, playlist: str | None,
                estreia: datetime | None, miniatura: Path | None = None,
-               pausar: bool = False, nao_listado: bool = False) -> str | None:
+               pausar: bool = False, nao_listado: bool = False, sem_estreia: bool = False) -> str | None:
         """estreia=None sobe o video como PRIVADO, sem agendar nada; com
         nao_listado=True, como NAO LISTADO (liga de base: so quem tem o link ve).
+        Com data e sem_estreia=True: PROGRAMADO sem estreia (fica privado e vira
+        publico sozinho no horario, sem contagem regressiva).
 
         Clica em Programar sem esperar o upload chegar a 100%: o envio continua
         na aba, que fica em self.enviando, e o proximo video abre em outra.
@@ -365,7 +367,7 @@ class Studio:
         self._passo("selecionar arquivo")
         self._selecionar_arquivo(video)
 
-        self.preencher(titulo, descricao, playlist, estreia, miniatura, nao_listado)
+        self.preencher(titulo, descricao, playlist, estreia, miniatura, nao_listado, sem_estreia)
 
         if estreia is not None and estreia < datetime.now() + timedelta(minutes=config.MINUTOS_MARGEM_MINIMA):
             raise self._erro(f"a estreia ({estreia:%H:%M}) ficou perto demais do horario atual")
@@ -424,7 +426,7 @@ class Studio:
 
     def preencher(self, titulo: str, descricao: str, playlist: str | None,
                   estreia: datetime | None, miniatura: Path | None = None,
-                  nao_listado: bool = False) -> None:
+                  nao_listado: bool = False, sem_estreia: bool = False) -> None:
         """Tudo da janela de upload aberta, menos o clique final."""
         p = self.pagina
 
@@ -477,7 +479,7 @@ class Studio:
                 raise self._erro(f'a opcao "{rotulo}" nao ficou marcada')
             return
 
-        self._agendar_estreia(estreia)
+        self._agendar_estreia(estreia, como_estreia=not sem_estreia)
 
     def _playlist(self, playlist: str) -> None:
         p = self.pagina
@@ -520,7 +522,9 @@ class Studio:
         if _normalizar(playlist) not in _normalizar(p.locator(SELETORES["playlist_abrir"]).first.inner_text()):
             raise self._erro("a playlist nao ficou marcada")
 
-    def _agendar_estreia(self, estreia: datetime) -> None:
+    def _agendar_estreia(self, estreia: datetime, como_estreia: bool = True) -> None:
+        """Programa a publicacao. como_estreia=False: so programa (sem estreia,
+        sem contagem regressiva): o video vira publico no horario."""
         p = self.pagina
         self._passo(f"programar para {estreia:%d/%m/%Y %H:%M}")
         self._visivel(SELETORES["programar_expandir"]).click()
@@ -540,6 +544,16 @@ class Studio:
         p.wait_for_timeout(800)
         if campo_hora.input_value().strip() != f"{estreia:%H:%M}":
             raise self._erro(f"a hora nao conferiu (na tela: {campo_hora.input_value()!r})")
+
+        if not como_estreia:
+            self._passo("sem estreia (so programado)")
+            caixa = p.locator(SELETORES["estreia"]).first
+            if caixa.count() and caixa.is_visible() and _marcado(caixa):
+                caixa.click()
+                p.wait_for_timeout(500)
+            if caixa.count() and caixa.is_visible() and _marcado(caixa):
+                raise self._erro("a caixa de estreia continuou marcada")
+            return
 
         self._passo("definir como estreia")
         estreia_box = self._visivel(SELETORES["estreia"])

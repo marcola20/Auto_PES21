@@ -461,9 +461,11 @@ function preencherRodadasYoutube() {
   $("#yt-playlist").textContent = c ? (c.playlist ? `Playlist: ${c.playlist}` : "Esta competição não tem playlist.") : "";
   // Liga de Base: sempre não listado (as outras opções ficam travadas).
   const radios = document.querySelectorAll("input[name=yt-modo]");
-  for (const r of radios) r.disabled = !!c?.nao_listado && r.value !== "nao_listado";
-  if (c?.nao_listado) $("input[name=yt-modo][value=nao_listado]").checked = true;
-  else if ($("input[name=yt-modo][value=nao_listado]").checked) $("input[name=yt-modo][value=estreia]").checked = true;
+  // Liga de Base: não listado (padrão) ou programado (o YouTube só programa vídeo público).
+  const daBase = ["nao_listado", "programado"];
+  for (const r of radios) r.disabled = !!c?.nao_listado && !daBase.includes(r.value);
+  if (c?.nao_listado && !daBase.includes(montarModo())) $("input[name=yt-modo][value=nao_listado]").checked = true;
+  else if (!c?.nao_listado && montarModo() === "nao_listado") $("input[name=yt-modo][value=estreia]").checked = true;
   atualizarCamposDoModo();
   try { localStorage.setItem("yt-competicao", $("#yt-competicao").value); } catch {}
 }
@@ -532,7 +534,7 @@ function montarPlanoYoutube() {
   const rodada = c?.rodadas.find((r) => r.valor === $("#yt-rodada").value);
   let inicio = null;
   const intervalo = Number($("#yt-intervalo").value) || estado.yt.dados?.intervalo_padrao || 20;
-  if (modo === "estreia") {
+  if (comData(modo)) {
     inicio = new Date(`${$("#yt-data").value}T${$("#yt-hora").value || "00:00"}`);
     if (!$("#yt-data").value || !$("#yt-hora").value || isNaN(inicio)) problemas.push("Escolha a data e o horário da primeira estreia.");
     else {
@@ -560,7 +562,7 @@ function montarPlanoYoutube() {
     competicao: c.chave,
     rodada: rodada.valor,
     modo,
-    inicio: modo === "estreia" && inicio && !isNaN(inicio)
+    inicio: comData(modo) && inicio && !isNaN(inicio)
       ? `${inicio.getFullYear()}-${doisDigitos(inicio.getMonth() + 1)}-${doisDigitos(inicio.getDate())} ${doisDigitos(inicio.getHours())}:${doisDigitos(inicio.getMinutes())}`
       : null,
     intervalo,
@@ -575,7 +577,7 @@ function mostrarPlanoYoutube() {
   lista.innerHTML = "";
   for (const { titulo, quando } of itens) {
     const texto = quando
-      ? quando.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "")
+      ? (montarModo() === "programado" ? "prog. " : "") + quando.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "")
       : (montarModo() === "nao_listado" ? "não listado" : "privado");
     lista.append(criar("li", {}, criar("span", { class: "quando" }, texto), criar("span", { class: "titulo-yt" }, titulo)));
   }
@@ -589,12 +591,17 @@ function mostrarPlanoYoutube() {
 $("#yt-competicao").addEventListener("change", () => { preencherRodadasYoutube(); mostrarPlanoYoutube(); });
 $("#yt-rodada").addEventListener("change", mostrarPlanoYoutube);
 for (const id of ["#yt-data", "#yt-hora", "#yt-intervalo"]) $(id).addEventListener("input", mostrarPlanoYoutube);
+// Estreia e programado têm data e horário; privado e não listado sobem sem data.
+function comData(modo) {
+  return modo === "estreia" || modo === "programado";
+}
+
 function montarModo() {
   return document.querySelector("input[name=yt-modo]:checked")?.value || "estreia";
 }
 
 function atualizarCamposDoModo() {
-  $("#yt-campos-estreia").classList.toggle("escondido", montarModo() !== "estreia");
+  $("#yt-campos-estreia").classList.toggle("escondido", !comData(montarModo()));
 }
 
 document.querySelectorAll("input[name=yt-modo]").forEach((r) => r.addEventListener("change", () => {
@@ -613,7 +620,12 @@ $("#yt-simular").addEventListener("click", () => {
 $("#yt-subir").addEventListener("click", () => {
   const { plano, itens, problemas } = montarPlanoYoutube();
   if (problemas.length || !plano) return avisar(problemas[0] || "Monte o plano primeiro.", true);
-  const modo = plano.modo === "estreia" ? `como ESTREIA a partir de ${itens[0].quando.toLocaleString("pt-BR")}` : "como PRIVADO";
+  const quando = itens[0]?.quando?.toLocaleString("pt-BR");
+  const modo = {
+    estreia: `como ESTREIA a partir de ${quando}`,
+    programado: `PROGRAMADO(S) sem estreia a partir de ${quando} (ficam privados e viram públicos no horário)`,
+    nao_listado: "como NÃO LISTADO",
+  }[plano.modo] || "como PRIVADO";
   if (!confirm(`Subir ${itens.length} vídeo(s) ${modo}?\n\nO Chrome do robô vai abrir e subir um por um. Não feche ele até acabar.`)) return;
   iniciar("youtube", { plano });
 });

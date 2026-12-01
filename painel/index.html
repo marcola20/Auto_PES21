@@ -142,13 +142,14 @@
       <h2>Como subir</h2>
       <div class="opcoes-modo" role="radiogroup">
         <label><input type="radio" name="yt-modo" value="estreia" checked> Estreia <small>programada, com contagem regressiva</small></label>
+        <label><input type="radio" name="yt-modo" value="programado"> Programado <small>sem estreia: fica privado e vira público no horário</small></label>
         <label><input type="radio" name="yt-modo" value="privado"> Privado <small>só sobe, sem data</small></label>
         <label><input type="radio" name="yt-modo" value="nao_listado"> Não listado <small>sem data; só quem tem o link vê (Liga de Base)</small></label>
       </div>
       <div class="linha-campos" id="yt-campos-estreia">
-        <label>Data da primeira estreia <input type="date" id="yt-data"></label>
+        <label>Data do primeiro vídeo <input type="date" id="yt-data"></label>
         <label>Horário <input type="time" id="yt-hora" step="300"></label>
-        <label>Minutos entre as estreias <input type="number" id="yt-intervalo" min="1" max="1440"></label>
+        <label>Minutos entre os vídeos <input type="number" id="yt-intervalo" min="1" max="1440"></label>
       </div>
     </div>
 

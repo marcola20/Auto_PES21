@@ -189,15 +189,27 @@ def perguntar_intervalo() -> int:
         print("  Responda um numero de minutos. Exemplo: 30")
 
 
-def perguntar_modo() -> str:
-    """estreia = programado com contagem regressiva; privado = so sobe, sem data."""
+# Como o video sobe:
+#   estreia     -> programado, com contagem regressiva (estreia)
+#   programado  -> programado SEM estreia: fica privado e vira publico no horario
+#   privado     -> so sobe, sem data
+#   nao_listado -> so sobe, sem data, e quem tem o link ve (padrao da Liga de Base)
+MODOS = ("estreia", "programado", "privado", "nao_listado")
+MODOS_COM_DATA = ("estreia", "programado")
+
+
+def perguntar_modo(competicao: str) -> str:
+    padrao = "nao_listado" if eh_nao_listado(competicao) else "estreia"
+    opcoes = {"e": "estreia", "r": "programado", "p": "privado", "n": "nao_listado"}
+    letra_padrao = next(k for k, v in opcoes.items() if v == padrao).upper()
     while True:
-        r = input("Subir como Estreia ou Privado? [E/P]: ").strip().lower()
-        if r in ("e", "estreia"):
-            return "estreia"
-        if r in ("p", "privado"):
-            return "privado"
-        print("  Responda E (Estreia) ou P (Privado).")
+        r = input(f"Subir como Estreia, pRogramado (sem estreia), Privado ou Nao listado? "
+                  f"[E/R/P/N, Enter = {letra_padrao}]: ").strip().lower()
+        if not r:
+            return padrao
+        if r[0] in opcoes:
+            return opcoes[r[0]]
+        print("  Responda E (Estreia), R (Programado), P (Privado) ou N (Nao listado).")
 
 
 def perguntar_inicio() -> datetime:
@@ -363,7 +375,7 @@ def ler_descricao(competicao: str) -> str:
 
 
 def eh_nao_listado(competicao: str) -> bool:
-    """Liga de base: sobe NAO LISTADO, sem data (nem pergunta o modo)."""
+    """Liga de base: o modo padrao e NAO LISTADO (pode ser programado tambem)."""
     return bool(config.COMPETICOES[competicao].get("nao_listado"))
 
 
@@ -377,9 +389,12 @@ def achar_miniatura(competicao: str) -> Path | None:
     return arq
 
 
-def montar_plano(horarios, competicao, rodada, inicio, intervalo=None):
+def montar_plano(horarios, competicao, rodada, inicio, intervalo=None, modo=None):
     """horarios: lista de grupos de videos; os do mesmo grupo estreiam juntos.
-    inicio=None (modo privado): os videos sobem sem horario."""
+    inicio=None (privado/nao listado): os videos sobem sem horario. modo=None
+    vale o padrao: estreia com inicio, senao o da competicao."""
+    if modo is None:
+        modo = "estreia" if inicio is not None else ("nao_listado" if eh_nao_listado(competicao) else "privado")
     nome = config.COMPETICOES[competicao]["nome"]
     intervalo = intervalo or config.MINUTOS_ENTRE_JOGOS
     plano = []
@@ -387,8 +402,8 @@ def montar_plano(horarios, competicao, rodada, inicio, intervalo=None):
         estreia = None if inicio is None else inicio + timedelta(minutes=i * intervalo)
         for video in grupo:
             titulo = f"{video.stem} | {rotulo_rodada(rodada)} | {nome}"
-            plano.append({"video": video, "titulo": titulo, "estreia": estreia,
-                          "nao_listado": eh_nao_listado(competicao)})
+            plano.append({"video": video, "titulo": titulo, "estreia": estreia, "modo": modo,
+                          "nao_listado": modo == "nao_listado", "sem_estreia": modo == "programado"})
     return plano
 
 
@@ -441,6 +456,9 @@ def mostrar_plano(plano, playlist, miniatura: Path | None) -> None:
     if plano and plano[0]["estreia"] is None:
         modo = "NAO LISTADOS" if plano[0].get("nao_listado") else "PRIVADOS"
         print(f"Videos {modo} (sem data), nao e conteudo para criancas.")
+    elif plano and plano[0].get("sem_estreia"):
+        print("PROGRAMADOS sem estreia: ficam privados e viram publicos no horario, "
+              "nao e conteudo para criancas.")
     else:
         print(f"Estreia com contagem de {config.CONTAGEM_REGRESSIVA}, tema {config.TEMA_ESTREIA}, "
               f"nao e conteudo para criancas.")
@@ -658,11 +676,11 @@ def ler_plano(caminho: str, videos: list[Path]) -> tuple:
     if not horarios:
         raise ValueError("nenhum video escolhido")
 
-    # Liga de base: sempre nao listado, seja qual for o modo que veio.
-    if dados.get("modo") in ("privado", "nao_listado") or eh_nao_listado(competicao):
-        return competicao, rodada, horarios, None, None
-    if dados.get("modo") != "estreia":
-        raise ValueError(f"modo deve ser 'estreia' ou 'privado', veio {dados.get('modo')!r}")
+    modo = dados.get("modo") or ("nao_listado" if eh_nao_listado(competicao) else "estreia")
+    if modo not in MODOS:
+        raise ValueError(f"modo deve ser um de {', '.join(MODOS)}; veio {modo!r}")
+    if modo not in MODOS_COM_DATA:
+        return competicao, rodada, horarios, None, None, modo
     try:
         inicio = datetime.strptime(str(dados.get("inicio")), "%Y-%m-%d %H:%M")
     except ValueError:
@@ -670,7 +688,7 @@ def ler_plano(caminho: str, videos: list[Path]) -> tuple:
     intervalo = int(dados.get("intervalo") or config.MINUTOS_ENTRE_JOGOS)
     if not 1 <= intervalo <= 24 * 60:
         raise ValueError(f"intervalo invalido: {intervalo} minutos")
-    return competicao, rodada, horarios, inicio, intervalo
+    return competicao, rodada, horarios, inicio, intervalo, modo
 
 
 # ==========================================================================
@@ -710,7 +728,7 @@ def main() -> int:
 
     if args.plano:
         try:
-            competicao, rodada, horarios, inicio, intervalo = ler_plano(args.plano, videos)
+            competicao, rodada, horarios, inicio, intervalo, modo = ler_plano(args.plano, videos)
         except (OSError, ValueError) as erro:
             print(f"ERRO no plano: {erro}")
             return 1
@@ -718,11 +736,9 @@ def main() -> int:
         competicao = perguntar_competicao()
         rodada = perguntar_rodada(competicao)
         horarios = perguntar_ordem(videos)
-        # No modo privado nao ha o que agendar, entao nem pergunta data e horario.
-        if eh_nao_listado(competicao):
-            print("Liga de Base: os videos sobem NAO LISTADOS, sem data.")
-            inicio, intervalo = None, None
-        elif perguntar_modo() == "estreia":
+        # Sem data (privado, nao listado) nao ha o que agendar: nem pergunta data e horario.
+        modo = perguntar_modo(competicao)
+        if modo in MODOS_COM_DATA:
             inicio = perguntar_inicio()
             # Com um horario so (todos juntos), nao ha intervalo a perguntar.
             intervalo = perguntar_intervalo() if len(horarios) > 1 else None
@@ -730,7 +746,7 @@ def main() -> int:
             inicio, intervalo = None, None
 
     playlist = config.nome_playlist(competicao)
-    plano = montar_plano(horarios, competicao, rodada, inicio, intervalo)
+    plano = montar_plano(horarios, competicao, rodada, inicio, intervalo, modo)
     mostrar_plano(plano, playlist, config.COMPETICOES[competicao]["miniatura"])
 
     problemas = validar_plano(plano)
@@ -760,13 +776,14 @@ def main() -> int:
                 print(f"\n[{i}/{len(plano)}] {item['titulo']}")
                 link = s.enviar(item["video"], item["titulo"], descricao, playlist,
                                 item["estreia"], miniatura, pausar=args.pausar,
-                                nao_listado=item["nao_listado"])
+                                nao_listado=item["nao_listado"], sem_estreia=item["sem_estreia"])
                 # Ja no historico: o upload ainda pode estar rodando, mas o
                 # video nao sobe de novo nem se o robo parar agora.
                 registrar(item, link)
                 feitos += 1
+                tipo = "programado" if item["sem_estreia"] else "estreia"
                 print(f"      OK: {sem_data(item).strip()}" if item["estreia"] is None
-                      else f"      OK: estreia {item['estreia']:%d/%m %H:%M}")
+                      else f"      OK: {tipo} {item['estreia']:%d/%m %H:%M}")
                 print("      (o upload continua na aba dele; sigo para o proximo)")
                 if link:
                     print(f"      link: {link}")
