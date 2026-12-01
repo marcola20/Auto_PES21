@@ -1293,6 +1293,8 @@ def main() -> int:
         except (OSError, ValueError, KeyError) as erro:
             print(f"ERRO: nao consegui ler a fila {arquivo_fila}: {erro}")
             return 1
+        # liga de base na fila: o editor poe o rodizio de titulares da rodada
+        escalacoes_site.definir_fila(arquivo_fila)
     origem = "da fila" if arquivo_fila else "da lista JOGOS"
 
     print("=" * 66)
