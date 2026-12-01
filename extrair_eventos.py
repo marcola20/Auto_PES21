@@ -83,6 +83,11 @@ HORAS_RENOVAR_BASE = 24
 CAMINHO_ELENCOS_SITE = "/api/teams/roster"
 SEGUNDOS_TIMEOUT_SITE = 90
 CACHE_ELENCOS_SITE = "elencos_site.json"   # ao lado deste script
+# Liga de base: os times da Serie B do jogo com os jovens sem clube. A base do
+# PES ainda tem os jogadores originais desses times, entao vale SO o elenco da
+# base no site (mesmo formato do roster).
+CAMINHO_ELENCOS_BASE = "/api/liga/base/elencos"
+CACHE_ELENCOS_BASE = "elencos_base.json"   # ao lado deste script
 # Competicao de cada video, anotada pelo rodar_jogos.py a partir da fila do
 # painel (ao lado deste script). Sem ela, a serie sai so pelos times.
 ARQUIVO_GRAVACOES = "gravacoes.json"
@@ -1524,6 +1529,38 @@ def elencos_do_site():
     return _elencos_site or None
 
 
+_elencos_base = None
+
+
+def elencos_da_base():
+    """Chave do time -> nomes do elenco da LIGA DE BASE no site. Sem internet
+    vale a ultima copia salva em CACHE_ELENCOS_BASE; sem nada, None."""
+    global _elencos_base
+    if _elencos_base is None:
+        _elencos_base = {}
+        cache = Path(__file__).with_name(CACHE_ELENCOS_BASE)
+        times_base = None
+        if SITE_URL:
+            try:
+                with urllib.request.urlopen(SITE_URL.rstrip("/") + CAMINHO_ELENCOS_BASE,
+                                            timeout=SEGUNDOS_TIMEOUT_SITE) as resposta:
+                    times_base = json.loads(resposta.read().decode("utf-8"))
+                cache.write_text(json.dumps(times_base, ensure_ascii=False), encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+        if times_base is None and cache.is_file():
+            try:
+                times_base = json.loads(cache.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        try:
+            for time in times_base or []:
+                _elencos_base[chave_base(time["teamName"])] = [j["nome"] for j in time["jogadores"]]
+        except (KeyError, TypeError):
+            _elencos_base = {}
+    return _elencos_base or None
+
+
 def _do_time(elencos_por_chave, time):
     """O nome pode ser mais curto no times.py ("Vasco" x "Vasco da Gama"):
     vale o igual, senao o unico que comeca igual."""
@@ -1545,6 +1582,10 @@ def elenco_do_time(time):
     nome_do_elenco nao trocaria nenhum."""
     if not time:
         return None
+    # Liga de base: so o elenco da base no site (a base do PES tem os jogadores
+    # originais desses times da Serie B do jogo).
+    if times.eh_da_base(time):
+        return _do_time(elencos_da_base(), time)
     base = _do_time(elencos(), NOME_NA_BASE.get(time, time))
     site = _do_time(elencos_do_site(), NOME_NO_SITE.get(time, time))
     if base is None and site is None:
