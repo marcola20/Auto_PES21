@@ -914,14 +914,15 @@ def fotografar_time(pasta: Path, numero_time: int) -> list:
     return fotos
 
 
-def pasta_dos_jogadores(video: Path) -> Path:
+def pasta_dos_jogadores(video: Path, gravado: datetime = None) -> Path:
     """Pasta das fotos de uma partida: Jogadores/<video> <data da gravacao>.
 
     O nome do video sozinho se repete (o mesmo confronto na Serie A e na
     Copa); a data do arquivo e a mesma chave do gravacoes.json, e nao muda
-    quando o video e movido para Enviados/.
+    quando o video e movido para Enviados/. `gravado` = a data ja lida (a
+    NVIDIA ainda grava o arquivo: ler de novo pode dar 1 s a mais).
     """
-    gravado = datetime.fromtimestamp(video.stat().st_mtime)
+    gravado = gravado or datetime.fromtimestamp(video.stat().st_mtime)
     nome = f"{video.stem} {gravado.strftime('%Y-%m-%d %H.%M.%S')}"
     return Path(PASTA_GRAVACOES) / SUBPASTA_JOGADORES / nome
 
@@ -955,16 +956,16 @@ def dar_nome_a_pasta_dos_jogadores(temporaria: Path, video: Path) -> None:
         return
     try:
         dados = json.loads(resumo.read_text(encoding="utf-8"))
+        gravado = datetime.fromtimestamp(video.stat().st_mtime)   # UMA leitura: json e nome iguais
         dados.update({
             "video": video.name,
-            "gravado_em": datetime.fromtimestamp(video.stat().st_mtime)
-                                  .isoformat(timespec="seconds"),
+            "gravado_em": gravado.isoformat(timespec="seconds"),
         })
         resumo.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
-        destino = pasta_dos_jogadores(video)
+        destino = pasta_dos_jogadores(video, gravado)
         numero = 2
         while destino.exists():
-            destino = destino.with_name(f"{pasta_dos_jogadores(video).name} ({numero})")
+            destino = destino.with_name(f"{pasta_dos_jogadores(video, gravado).name} ({numero})")
             numero += 1
         temporaria.rename(destino)
         detalhe(f"fotos dos jogadores em: {destino}")

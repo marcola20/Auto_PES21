@@ -461,19 +461,46 @@ def ler_pasta(pasta: Path, ocr, avisos, casa=None, fora=None) -> dict:
     return resultado
 
 
+FOLGA_SEGUNDOS = 5   # a NVIDIA ainda grava o video quando a pasta ganha nome: a data pode andar 1-2 s
+
+
 def pasta_do_video(video: Path, gravado_em: str):
     """A pasta das fotos de um video: Jogadores/<nome do video> <data>.
 
     O video pode ter sido movido para Enviados/: a pasta Jogadores fica na
     raiz da pasta de videos. A data (do arquivo) e a chave, e nao o nome.
+    Ordem: nome com a data exata; o jogadores.json da pasta com o mesmo
+    gravado_em; a data do nome a ate FOLGA_SEGUNDOS (a mais perto, e do
+    mesmo video quando se sabe qual).
     """
     from datetime import datetime
-    data = datetime.fromisoformat(gravado_em).strftime("%Y-%m-%d %H.%M.%S")
+    alvo = datetime.fromisoformat(gravado_em)
+    data = alvo.strftime("%Y-%m-%d %H.%M.%S")
     raiz = Path(ee.PASTA_VIDEOS) / "Jogadores"
     if not raiz.is_dir():
         return None
-    candidatas = [p for p in raiz.iterdir() if p.is_dir() and p.name.endswith(data)]
-    return candidatas[0] if candidatas else None
+    pastas = [p for p in raiz.iterdir() if p.is_dir() and not p.name.startswith("_em andamento")]
+    exatas = [p for p in pastas if p.name.endswith(data)]
+    if exatas:
+        return exatas[0]
+    perto = []
+    for p in pastas:
+        m = re.search(r"(\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2})(?: \(\d+\))?$", p.name)
+        if not m:
+            continue
+        diferenca = abs((datetime.strptime(m.group(1), "%Y-%m-%d %H.%M.%S") - alvo).total_seconds())
+        if diferenca > FOLGA_SEGUNDOS:
+            continue
+        try:
+            resumo = json.loads((p / "jogadores.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            resumo = {}
+        if video is not None and resumo.get("video") and resumo["video"] != video.name:
+            continue
+        if resumo.get("gravado_em") == gravado_em:
+            return p
+        perto.append((diferenca, p))
+    return min(perto, key=lambda x: x[0])[1] if perto else None
 
 
 def main() -> int:
