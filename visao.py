@@ -405,7 +405,10 @@ LIMIAR_MESMA_LISTA = 0.85
 
 
 def _ciano_forte(r, g, b) -> bool:
-    return g > 140 and b > 120 and r < 90
+    # g > b: o nome selecionado e verde-azulado (0,168,139). Torcida azul logo
+    # abaixo da lista (1,110,171) passava sem isso e "vencia" a linha do 12o
+    # jogador (Gremio x Vasco, 2026-12-03: Danilo 506 px, torcida 958).
+    return g > 140 and b > 120 and r < 90 and g > b
 
 
 def eh_registro_individual(tela: Image.Image, template: Image.Image) -> bool:
