@@ -387,7 +387,9 @@ REGIAO_PAINEIS_REGISTRO = (105, 47, 1815, 935)   # o que vai para a foto
 # A lista NAO rola: quem entrou aparece em linhas a mais, embaixo (teste ao
 # vivo de 2026-11-25: 14 linhas com 3 trocas). A primeira versao olhava so
 # 11 linhas e dava a tela por perdida no 12o jogador. 16 = 11 titulares + 5
-# trocas; abaixo da lista e estadio, sem nome ciano para confundir.
+# trocas. Abaixo da lista e estadio, e la PODE ter "ciano" (torcida azul do
+# Gremio, bandeiras verde e branco do Juventude): so contam as linhas que sao
+# da lista (eh_linha_da_lista).
 REGISTRO_Y_PRIMEIRA_LINHA = 197
 REGISTRO_PASSO_LINHA = 42
 REGISTRO_LINHAS = 16
@@ -395,6 +397,14 @@ REGISTRO_LINHAS_SEMPRE_PRESENTES = 11   # os titulares: a lista tem pelo menos i
 REGISTRO_COLUNA_NOME = (215, 540)
 # Nome selecionado deu 227 a 712 pixels ciano no video; as outras linhas, 0.
 MINIMO_CIANO_LINHA = 100
+# Uma linha da lista tem fundo claro na ponta direita da coluna do nome e o
+# selo da posicao (letras coloridas sobre fundo escuro). So o fundo claro nao
+# basta: uma placa clara do estadio passava (Vasco x Santos, 2026-11-27).
+REGISTRO_X_FUNDO = (450, 540)
+REGISTRO_X_SELO = (140, 202)                 # "GO", "ZC", "VOL"...
+# Medido (Vasco x Santos): 886+ dos 1240 pixels do recorte do selo sao escuros
+# numa linha de verdade; a placa clara do estadio tem 0 a 463.
+FRACAO_MINIMA_ESCURO_SELO = 0.6
 
 # Titulo: 0.97 a 1.00 dentro da tela, 0.07 a 0.21 na transicao para ela.
 LIMIAR_TITULO_REGISTRO = 0.75
@@ -423,16 +433,43 @@ def eh_registro_individual(tela: Image.Image, template: Image.Image) -> bool:
             and linha_selecionada_no_registro(tela) is not None)
 
 
+def eh_linha_da_lista(tela: Image.Image, k: int) -> bool:
+    """True se a linha k (0 = a de cima) e um jogador da lista, nao estadio."""
+    meio = REGISTRO_Y_PRIMEIRA_LINHA + REGISTRO_PASSO_LINHA * k
+    x1, x2 = REGISTRO_X_FUNDO
+    fundo = tela.crop((x1, meio - 10, x2, meio + 10)).convert("L")
+    claros = sum(1 for v in fundo.get_flattened_data() if v > 170)
+    if claros < 0.5 * fundo.width * fundo.height:
+        return False
+    x1, x2 = REGISTRO_X_SELO
+    selo = list(tela.crop((x1, meio - 10, x2, meio + 10)).convert("RGB").get_flattened_data())
+    escuros = sum(1 for p in selo if max(p) < 70)
+    cores = sum(1 for p in selo if max(p) > 120 and max(p) - min(p) > 60)
+    return escuros >= FRACAO_MINIMA_ESCURO_SELO * len(selo) and cores >= 30
+
+
+def linhas_da_lista_do_registro(tela: Image.Image) -> int:
+    """Quantas linhas a lista tem: ela e continua a partir do topo."""
+    n = 0
+    while n < REGISTRO_LINHAS and eh_linha_da_lista(tela, n):
+        n += 1
+    return n
+
+
 def linha_selecionada_no_registro(tela: Image.Image):
-    """Qual das 11 linhas visiveis esta selecionada (0 = a de cima), ou None."""
+    """Qual linha da lista esta selecionada (0 = a de cima), ou None.
+
+    So olha as linhas da lista: abaixo dela o estadio pode ter mais "ciano"
+    que o nome (Juventude x Sport, 2026-12-04: bandeiras 488 px, Nene 430).
+    """
     x1, x2 = REGISTRO_COLUNA_NOME
     contagens = []
-    for k in range(REGISTRO_LINHAS):
+    for k in range(max(1, linhas_da_lista_do_registro(tela))):
         meio = REGISTRO_Y_PRIMEIRA_LINHA + REGISTRO_PASSO_LINHA * k
         faixa = tela.crop((x1, meio - 15, x2, meio + 15)).convert("RGB")
         contagens.append(sum(1 for p in faixa.get_flattened_data()
                              if _ciano_forte(*p)))
-    melhor = max(range(REGISTRO_LINHAS), key=lambda k: contagens[k])
+    melhor = max(range(len(contagens)), key=lambda k: contagens[k])
     return melhor if contagens[melhor] >= MINIMO_CIANO_LINHA else None
 
 
