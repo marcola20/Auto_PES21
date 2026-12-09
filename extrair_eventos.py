@@ -668,6 +668,22 @@ def votar_nome(candidatos):
     return melhor, None
 
 
+def nomes_empatados(candidatos):
+    """As grafias que empataram no votar_nome (uma por chave), para o elenco
+    desempatar depois: "Simon Kjaer" / "Simon Kjar" (o OCR nao le o "æ") sao
+    o mesmo jogador, e o elenco sabe disso."""
+    nomes = [n for n in (limpar_nome(c) for c in candidatos if c) if n]
+    contagem = Counter(chave_nome(n) for n in nomes)
+    if not contagem:
+        return []
+    topo = max(contagem.values())
+    vistas = {}
+    for n in nomes:
+        if contagem[chave_nome(n)] == topo:
+            vistas.setdefault(chave_nome(n), n)
+    return list(vistas.values())
+
+
 # --------------------------------------------------------------------------
 # Leitura de cada parte da tela
 # --------------------------------------------------------------------------
@@ -964,7 +980,28 @@ def ler_notas(ocr, telas, avisos: Avisos):
                     dono[campo] += sem_nome[campo]
                 dono["telas"] |= sem_nome["telas"]
 
+    # Linha que empatou o nome em TODAS as telas (Vila Nova x Atletico MG: o
+    # "Simon Kjær" lido "Kjaer"/"Kjar"/"Kjer") virava um "?" por tela, e o
+    # jogador saia 4 vezes sem nome. Sem dono com nome, os "?" da mesma camisa
+    # sao o mesmo jogador entre si; juntos, os votos as vezes desempatam.
+    for lado in ("casa", "fora"):
+        primeiro = {}
+        for chave in [c for c in jogadores[lado] if c.startswith("?")]:
+            numero, _ = votar(jogadores[lado][chave]["numeros"])
+            if numero is None:
+                continue
+            if numero not in primeiro:
+                primeiro[numero] = chave
+                continue
+            sem_nome = jogadores[lado].pop(chave)
+            dono = jogadores[lado][primeiro[numero]]
+            for campo in ("nomes", "numeros", "notas", "estrela", "tracos", "quadros"):
+                dono[campo] += sem_nome[campo]
+            dono["telas"] |= sem_nome["telas"]
+
     # "_telas" serve so ao juntar_notas_repetidas e sai do .json (extrair).
+    # Nome empatado nao vira aviso aqui: "_empate" leva as grafias para o
+    # corrigir_nomes desempatar pelo elenco; o que sobrar o extrair avisa.
     notas = {"casa": [], "fora": []}
     for lado in ("casa", "fora"):
         for j in jogadores[lado].values():
@@ -973,12 +1010,15 @@ def ler_notas(ocr, telas, avisos: Avisos):
             nota, p_nota = votar(j["notas"])
             if nota is None and j["tracos"] * 2 > j["quadros"]:
                 p_nota = None     # "-": entrou no fim, o jogo nao deu nota
-            for campo, problema in (("nome", p_nome), ("numero", p_num), ("nota", p_nota)):
+            for campo, problema in (("numero", p_num), ("nota", p_nota)):
                 if problema:
                     avisos.add(f"notas ({lado}), jogador {nome or '?'}: {campo} {problema}")
-            notas[lado].append({"numero": numero, "jogador": nome, "nota": nota,
-                                "melhor_em_campo": j["estrela"] * 2 > j["quadros"],
-                                "_telas": j["telas"]})
+            n = {"numero": numero, "jogador": nome, "nota": nota,
+                 "melhor_em_campo": j["estrela"] * 2 > j["quadros"],
+                 "_telas": j["telas"]}
+            if p_nome:
+                n["_empate"] = (p_nome, nomes_empatados(j["nomes"]))
+            notas[lado].append(n)
     return notas
 
 
@@ -1679,6 +1719,14 @@ def corrigir_nomes(casa, fora, eventos, notas, avisos: Avisos):
                 ev[campo] = corrigir(ev[campo], autor if campo == "jogador" else lado)
     for lado, lista in notas.items():
         for n in lista:
+            if n["jogador"] is None and n.get("_empate") and elenco[lado] is not None:
+                # Nome empatado: se toda grafia empatada e o mesmo jogador do
+                # elenco, e ele.
+                achados = {nome_do_elenco(g, elenco[lado]) for g in n["_empate"][1]}
+                if len(achados) == 1 and None not in achados:
+                    n["jogador"] = achados.pop()
+                    del n["_empate"]
+                continue
             n["jogador"] = corrigir(n["jogador"], lado)
     juntar_notas_repetidas(notas, avisos)
 
@@ -1873,9 +1921,12 @@ def extrair(video: Path, ocr: OCR, salvar_quadros: bool) -> dict:
     eventos = montar_eventos(itens, avisos)
     notas = ler_notas(ocr, por_aba["pontuacao"], avisos)
     corrigir_nomes(casa, fora, eventos, notas, avisos)
-    for lista in notas.values():
+    for lado, lista in notas.items():
         for n in lista:
             n.pop("_telas", None)
+            empate = n.pop("_empate", None)
+            if empate and n["jogador"] is None:
+                avisos.add(f"notas ({lado}), jogador ?: nome {empate[0]}")
     conferir_notas(notas, eventos, avisos)
     est = None
     if por_aba["estatisticas"]:
