@@ -872,6 +872,23 @@ def agrupar(valores, tolerancia):
     return grupos
 
 
+def altura_confiavel(ln, linhas):
+    """A altura de uma linha lida. A passada na imagem original da altura
+    torta (ate ~13 px): "H?lger Badstuber" saiu a meia linha do lugar
+    (Bahia x Goias), longe 13 px da linha certa e longe 13 px da de baixo,
+    e virou um jogador fantasma sem camisa nem nota. Usa a altura da mesma
+    linha lida numa passada binarizada, como no ler_eventos."""
+    if ln.binaria:
+        return ln.cy
+    mesma = [c for c in linhas if c.binaria and abs(c.cy - ln.cy) <= 20]
+    parecida = max(mesma, default=None, key=lambda c: SequenceMatcher(
+        None, normalizado(c.texto), normalizado(ln.texto)).ratio())
+    if parecida is not None and SequenceMatcher(
+            None, normalizado(parecida.texto), normalizado(ln.texto)).ratio() >= 0.5:
+        return parecida.cy
+    return ln.cy
+
+
 def ler_notas(ocr, telas, avisos: Avisos):
     """Uma lista por lado. A mesma linha em quadros da mesma tela esta na
     mesma altura, entao junta os votos por altura; entre telas (se a lista
@@ -889,10 +906,11 @@ def ler_notas(ocr, telas, avisos: Avisos):
             x_ini = NOTAS_X_INICIO_NOME[lado]
             candidatas = [ln for linhas in tela.linhas for ln in linhas
                           if x_ini[0] <= ln.x0 <= x_ini[1] and ln.cy > FAIXA_Y_TITULO_ABA[1]]
+            alturas = [altura_confiavel(ln, candidatas) for ln in candidatas]
             lidas = []
-            for grupo in agrupar([ln.cy for ln in candidatas], 8):
+            for grupo in agrupar(alturas, 8):
                 y = statistics.median(grupo)
-                nomes = [ln.texto for ln in candidatas if abs(ln.cy - y) <= 8]
+                nomes = [ln.texto for ln, cy in zip(candidatas, alturas) if abs(cy - y) <= 8]
                 numeros, notas, estrelas, tracos = [], [], 0, 0
                 for _, painel in tela.quadros:
                     xn, xo, xe = NOTAS_X_NUMERO[lado], NOTAS_X_NOTA[lado], NOTAS_X_ESTRELA[lado]
@@ -1284,13 +1302,17 @@ def ler_eventos(ocr, telas, avisos: Avisos):
                 continue
             nome, p_nome = votar_nome([n for n, _ in obs])
             icone, p_icone = votar([i for _, i in obs])
-            if p_nome:
-                avisos.add(f"nome do evento aos {minuto}' ({lado}): {p_nome}")
+            # Nome empatado nao vira aviso aqui: as grafias vao junto para o
+            # corrigir_nomes desempatar pelo elenco ("Hakan Calhanoolu" /
+            # "Calhanojlu", o OCR sem o "g", Bahia x Goias); o que sobrar o
+            # extrair avisa.
+            empate = (p_nome, nomes_empatados([n for n, _ in obs])) if p_nome else None
             if p_icone:
                 avisos.add(f"icone do evento de {nome} aos {minuto}' ({lado}): {p_icone}")
                 icone = "desconhecido"
             itens.append(((ordem_do_minuto(minuto), n, lado != "casa", dy),
-                          {"minuto": minuto, "lado": lado, "icone": icone, "jogador": nome}))
+                          {"minuto": minuto, "lado": lado, "icone": icone, "jogador": nome,
+                           "empate": empate}))
 
     # Nome visto so onde nao deu para situar pode ser um evento perdido. Mas
     # quase sempre e leitura torta de quem foi lido certo noutra tela
@@ -1306,9 +1328,13 @@ def ler_eventos(ocr, telas, avisos: Avisos):
     def sem_trocas(chave):
         return re.sub(r"[^a-z0-9]", "", chave.translate(TROCAS_LETRA))
 
-    lidos = [sem_trocas(chave_nome(i["jogador"])) for _, i in itens if i["jogador"]]
-    lidos += [sem_trocas(chave_nome(p)) for _, i in itens if i["jogador"]
-              for p in i["jogador"].split() if p.lower() not in PARTICULAS]
+    # Nome empatado tambem foi lido: cada grafia empatada conta.
+    def grafias(i):
+        return [i["jogador"]] if i["jogador"] else (i["empate"] or (None, []))[1]
+
+    lidos = [sem_trocas(chave_nome(g)) for _, i in itens for g in grafias(i)]
+    lidos += [sem_trocas(chave_nome(p)) for _, i in itens for g in grafias(i)
+              for p in g.split() if p.lower() not in PARTICULAS]
 
     def perdido(chave):
         return len(chave) >= 4 and not get_close_matches(sem_trocas(chave), lidos, n=1, cutoff=0.7)
@@ -1327,14 +1353,15 @@ def ler_eventos(ocr, telas, avisos: Avisos):
     def lido_ali(chave, minuto, lado, dy):
         chave = sem_trocas(chave)
         for (_, _, _, dy_lido), i in itens:
-            if i["minuto"] != minuto or i["lado"] != lado or not i["jogador"]:
+            if i["minuto"] != minuto or i["lado"] != lado or not grafias(i):
                 continue
             if abs(dy - dy_lido) <= 6:
                 return True
-            nome = sem_trocas(chave_nome(i["jogador"]))
-            contido = (len(nome) >= 4 and nome in chave) or (len(chave) >= 4 and chave in nome)
-            if contido or SequenceMatcher(None, chave, nome).ratio() >= 0.6:
-                return True
+            for g in grafias(i):
+                nome = sem_trocas(chave_nome(g))
+                contido = (len(nome) >= 4 and nome in chave) or (len(chave) >= 4 and chave in nome)
+                if contido or SequenceMatcher(None, chave, nome).ratio() >= 0.6:
+                    return True
         return False
 
     for chave in filter(perdido, set(sem_ordem) - sem_minuto):
@@ -1392,6 +1419,16 @@ def montar_eventos(itens, avisos: Avisos):
     trocas = {}     # (minuto, lado) -> evento de substituicao ainda incompleto
     ultimo_gol = None
 
+    def por(ev, campo, item):
+        """Poe o nome do item no campo. Nome empatado fica null, com as
+        grafias em "_empates" para o corrigir_nomes desempatar."""
+        ev[campo] = item["jogador"]
+        if item["jogador"] is None and item.get("empate"):
+            ev.setdefault("_empates", {})[campo] = item["empate"]
+
+    def ocupado(ev, campo):
+        return ev[campo] is not None or campo in ev.get("_empates", {})
+
     for item in itens:
         minuto = minuto_int(item["minuto"], avisos)
         lado, icone, jogador = item["lado"], item["icone"], item["jogador"]
@@ -1401,19 +1438,21 @@ def montar_eventos(itens, avisos: Avisos):
             # nao mostra o autor em tela nenhuma do fim de jogo. O site quer
             # o autor (do time adversario) em "jogador": fica para a revisao.
             icone, jogador = "gol_contra", None
+            item = {**item, "jogador": None, "empate": None}
             avisos.add(f"gol contra aos {minuto}' a favor da {lado}: o PES nao mostra quem "
                        "fez - ponha o nome (do time adversario) em \"jogador\"")
 
         if icone in ("gol", "gol_contra"):
             ultimo_gol = {"minuto": minuto, "lado": lado, "tipo": icone,
-                          "jogador": jogador, "assistencia": None}
+                          "jogador": None, "assistencia": None}
+            por(ultimo_gol, "jogador", item)
             eventos.append(ultimo_gol)
             continue
 
         if icone == "assistencia":
             if (ultimo_gol is not None and ultimo_gol["minuto"] == minuto
-                    and ultimo_gol["lado"] == lado and ultimo_gol["assistencia"] is None):
-                ultimo_gol["assistencia"] = jogador
+                    and ultimo_gol["lado"] == lado and not ocupado(ultimo_gol, "assistencia")):
+                por(ultimo_gol, "assistencia", item)
             else:
                 avisos.add(f"assistencia de {jogador} aos {minuto}' ({lado}) "
                            "sem gol correspondente")
@@ -1424,28 +1463,37 @@ def montar_eventos(itens, avisos: Avisos):
         if icone in ("entrou", "saiu"):
             chave = (minuto, lado)
             pendente = trocas.get(chave)
-            if pendente is None or pendente[icone] is not None:
+            if pendente is None or ocupado(pendente, icone):
                 pendente = {"minuto": minuto, "lado": lado, "tipo": "substituicao",
                             "entrou": None, "saiu": None}
                 eventos.append(pendente)
                 trocas[chave] = pendente
-            pendente[icone] = jogador
+            por(pendente, icone, item)
             continue
 
         if icone in ("cartao_amarelo", "cartao_vermelho"):
-            eventos.append({"minuto": minuto, "lado": lado, "tipo": icone, "jogador": jogador})
+            cartao = {"minuto": minuto, "lado": lado, "tipo": icone, "jogador": None}
+            por(cartao, "jogador", item)
+            eventos.append(cartao)
             continue
 
         avisos.add(f"icone desconhecido aos {minuto}' ({lado}), jogador {jogador} "
                    "- evento nao registrado")
+    return eventos
 
+
+def conferir_eventos(eventos, avisos: Avisos):
+    """Depois do corrigir_nomes: o nome empatado que o elenco nao desempatou
+    vira aviso, e so entao a troca sem um dos lados e incompleta."""
     for ev in eventos:
+        for campo, (problema, _) in ev.pop("_empates", {}).items():
+            if ev[campo] is None:
+                avisos.add(f"nome do evento aos {ev['minuto']}' ({ev['lado']}): {problema}")
         if ev["tipo"] == "substituicao" and (ev["entrou"] is None or ev["saiu"] is None):
             avisos.add(f"substituicao incompleta aos {ev['minuto']}' ({ev['lado']}): "
                        f"entrou={ev['entrou']}, saiu={ev['saiu']}")
         if ev["minuto"] is None:
             avisos.add(f"evento sem minuto: {ev}")
-    return eventos
 
 
 def normalizar_time(nome, lado: str, avisos: Avisos):
@@ -1698,6 +1746,13 @@ def corrigir_nomes(casa, fora, eventos, notas, avisos: Avisos):
             avisos.add(f"time {time} nao achado na base nem no site: nomes da {lado} "
                        "ficaram como o OCR leu", revisar=False)
 
+    def desempatar(grafias, lado):
+        """Toda grafia empatada e o mesmo jogador do elenco -> ele."""
+        if elenco[lado] is None:
+            return None
+        achados = {nome_do_elenco(g, elenco[lado]) for g in grafias}
+        return achados.pop() if len(achados) == 1 and None not in achados else None
+
     def corrigir(nome, lado):
         if not nome or elenco[lado] is None:
             return nome
@@ -1715,16 +1770,22 @@ def corrigir_nomes(casa, fora, eventos, notas, avisos: Avisos):
         # No gol contra o autor e do time que sofreu o gol.
         autor = outro[lado] if ev["tipo"] == "gol_contra" else lado
         for campo in ("jogador", "assistencia", "entrou", "saiu"):
-            if campo in ev:
-                ev[campo] = corrigir(ev[campo], autor if campo == "jogador" else lado)
+            if campo not in ev:
+                continue
+            lado_do_campo = autor if campo == "jogador" else lado
+            empate = ev.get("_empates", {}).get(campo)
+            if ev[campo] is None and empate:
+                ev[campo] = desempatar(empate[1], lado_do_campo)
+            else:
+                ev[campo] = corrigir(ev[campo], lado_do_campo)
     for lado, lista in notas.items():
         for n in lista:
             if n["jogador"] is None and n.get("_empate") and elenco[lado] is not None:
                 # Nome empatado: se toda grafia empatada e o mesmo jogador do
                 # elenco, e ele.
-                achados = {nome_do_elenco(g, elenco[lado]) for g in n["_empate"][1]}
-                if len(achados) == 1 and None not in achados:
-                    n["jogador"] = achados.pop()
+                achado = desempatar(n["_empate"][1], lado)
+                if achado is not None:
+                    n["jogador"] = achado
                     del n["_empate"]
                 continue
             n["jogador"] = corrigir(n["jogador"], lado)
@@ -1921,6 +1982,7 @@ def extrair(video: Path, ocr: OCR, salvar_quadros: bool) -> dict:
     eventos = montar_eventos(itens, avisos)
     notas = ler_notas(ocr, por_aba["pontuacao"], avisos)
     corrigir_nomes(casa, fora, eventos, notas, avisos)
+    conferir_eventos(eventos, avisos)
     for lado, lista in notas.items():
         for n in lista:
             n.pop("_telas", None)
