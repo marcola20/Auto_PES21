@@ -737,6 +737,7 @@ ROTULOS_ESTATISTICAS = [
     ("cruzamento", "cruzamentos"), ("interc", "interceptacoes"),
     ("desarme", "desarmes"), ("defesa", "defesas"),
 ]
+LIXO_ANTES_DO_ROTULO = 4
 # Linhas da tabela com dois numeros "N (M)": o segundo vai para outro campo.
 PARES_ESTATISTICAS = {"chutes": "chutes_a_gol", "faltas": "impedimentos",
                       "passes": "passes_certos"}
@@ -797,10 +798,16 @@ def ler_estatisticas(ocr, telas, avisos: Avisos):
             for ln in linhas:
                 if abs(ln.cx - CENTRO_X) > 120 or ln.cy < FAIXA_Y_TITULO_ABA[1]:
                     continue
+                # Placa do estadio atras da linha gruda lixo ANTES do rotulo:
+                # "-Passes (Certos)", "c=zPasses" (Coritiba x Inter) - com o
+                # startswith a linha sumia nas tres telas e os passes saiam
+                # ilegiveis, com os numeros lidos certinho. Aceita o rotulo
+                # comecando ate LIXO_ANTES_DO_ROTULO caracteres depois.
                 t = normalizado(ln.texto)
                 for prefixo, campo in ROTULOS_ESTATISTICAS:
-                    if t.startswith(prefixo):
+                    if 0 <= t.find(prefixo) <= LIXO_ANTES_DO_ROTULO:
                         alturas[campo].append(ln.cy)
+                        break
             campos = list(alturas)
             ys = [statistics.median(alturas[c]) for c in campos]
             pecas = []
