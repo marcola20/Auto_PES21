@@ -83,6 +83,11 @@ HORAS_RENOVAR_BASE = 24
 CAMINHO_ELENCOS_SITE = "/api/teams/roster"
 SEGUNDOS_TIMEOUT_SITE = 90
 CACHE_ELENCOS_SITE = "elencos_site.json"   # ao lado deste script
+# Elenco de UM time para escalar: e o unico que traz o atleta da academia que
+# subiu para o clube ("sobe e desce"). Ele continua da academia, entao o
+# CAMINHO_ELENCOS_SITE nao o mostra (Jack Butland no Fluminense).
+CAMINHO_ELENCO_ESCALACAO = "/api/teams/{id}/roster?escalacao=true"
+CACHE_ELENCOS_ACADEMIA = "elencos_academia.json"   # ao lado deste script
 # Liga de base: os times da Serie B do jogo com os jovens sem clube. A base do
 # PES ainda tem os jogadores originais desses times, entao vale SO o elenco da
 # base no site (mesmo formato do roster).
@@ -1586,6 +1591,7 @@ def elencos():
 
 
 _elencos_site = None
+_ids_site = {}      # chave do time -> teamId no site
 _erro_site = None   # por que o site nao respondeu, para o aviso do main()
 
 
@@ -1618,10 +1624,42 @@ def elencos_do_site():
         try:
             for time in times_site or []:
                 _elencos_site[chave_base(time["teamName"])] = [j["nome"] for j in time["jogadores"]]
+                _ids_site[chave_base(time["teamName"])] = time.get("teamId")
         except (KeyError, TypeError) as erro:
             _elencos_site = {}
             _erro_site = f"resposta do site em formato inesperado: {erro}"
     return _elencos_site or None
+
+
+_subidos = {}
+
+
+def subidos_da_academia(time):
+    """Nomes de quem pode jogar pelo time agora e nao esta no elenco dele: os
+    atletas da academia que subiram para o clube. So os times do jogo sao
+    consultados, um pedido cada. Sem internet vale a ultima copia salva em
+    CACHE_ELENCOS_ACADEMIA; sem nada, lista vazia."""
+    elenco = _do_time(elencos_do_site(), time)
+    time_id = _do_time(_ids_site, time)
+    if elenco is None or not time_id:
+        return []
+    if time_id not in _subidos:
+        cache = Path(__file__).with_name(CACHE_ELENCOS_ACADEMIA)
+        try:
+            salvos = json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            salvos = {}
+        try:
+            with urllib.request.urlopen(
+                    SITE_URL.rstrip("/") + CAMINHO_ELENCO_ESCALACAO.format(id=time_id),
+                    timeout=SEGUNDOS_TIMEOUT_SITE) as resposta:
+                jogadores = json.loads(resposta.read().decode("utf-8"))["jogadores"]
+            salvos[time_id] = [j["nome"] for j in jogadores if j["nome"] not in elenco]
+            cache.write_text(json.dumps(salvos, ensure_ascii=False), encoding="utf-8")
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        _subidos[time_id] = salvos.get(time_id, [])
+    return _subidos[time_id]
 
 
 _elencos_base = None
@@ -1685,6 +1723,8 @@ def elenco_do_time(time):
     site = _do_time(elencos_do_site(), NOME_NO_SITE.get(time, time))
     if base is None and site is None:
         return None
+    if site is not None:
+        site = site + subidos_da_academia(NOME_NO_SITE.get(time, time))
     chaves_base = [chave_base(n) for n in base or []]
 
     def na_base(nome):
@@ -1729,6 +1769,26 @@ def nome_contido(nome, elenco):
     return achados.pop() if len(achados) == 1 else None
 
 
+def nome_com_inicial(nome, elenco):
+    """O unico jogador do elenco com o mesmo sobrenome e o primeiro nome
+    abreviado num dos dois lados: o jogo escreve "G. Mercado", o site guarda
+    "Gabriel Mercado" (0.73 de semelhanca, abaixo do minimo)."""
+    def partes(texto):
+        p = [q for q in (chave_base(t) for t in texto.split()) if q]
+        return (p[0], p[-1]) if len(p) > 1 else None
+
+    lido = partes(nome)
+    if lido is None:
+        return None
+    achados = set()
+    for candidato in elenco:
+        outro = partes(candidato)
+        if (outro and lido[1] == outro[1] and len(lido[1]) >= 3
+                and lido[0][0] == outro[0][0] and 1 in (len(lido[0]), len(outro[0]))):
+            achados.add(candidato)
+    return achados.pop() if len(achados) == 1 else None
+
+
 def nome_do_elenco(nome, elenco):
     """O jogador do elenco mais parecido com o nome lido, ou None se nenhum
     parece o bastante ou se dois parecem quase igual (na duvida, nao troca)."""
@@ -1736,7 +1796,7 @@ def nome_do_elenco(nome, elenco):
     pontos = sorted(((SequenceMatcher(None, chave, chave_base(c)).ratio(), c) for c in elenco),
                     reverse=True)
     if not pontos or pontos[0][0] < SEMELHANCA_MINIMA_NOME:
-        return nome_contido(nome, elenco)
+        return nome_contido(nome, elenco) or nome_com_inicial(nome, elenco)
     if len(pontos) > 1 and pontos[0][0] - pontos[1][0] < FOLGA_MINIMA_NOME:
         # Dois "Danilo" no mesmo elenco: se a grafia e a mesma, tanto faz.
         return pontos[0][1] if pontos[0][1] == pontos[1][1] else None

@@ -17,6 +17,8 @@ print_teste.png
 resultados_enviados.json
 # Ultima copia dos elencos do site (extrair_eventos.py), para rodar sem internet.
 elencos_site.json
+# Atletas da academia que subiram para cada time (extrair_eventos.py), idem.
+elencos_academia.json
 # Elencos da Liga de Base no site (extrair_eventos.py), copia para rodar sem internet.
 elencos_base.json
 # Base do PES baixada do GitHub do site (extrair_eventos.py).
