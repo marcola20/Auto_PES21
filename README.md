@@ -1,7 +1,7 @@
 # Auto_PES21
 
 Roda partidas **CPU x CPU** no PES 2021 sozinho, uma atrás da outra, e grava
-cada uma com a NVIDIA (Alt+F9). Depois lê o final de cada vídeo (placar, gols,
+cada uma com o gravador da placa de vídeo, NVIDIA ou AMD (Alt+F9). Depois lê o final de cada vídeo (placar, gols,
 cartões, notas), envia os resultados para o site da liga e sobe os vídeos no
 YouTube como estreia.
 
@@ -41,7 +41,12 @@ rodar os quatro passos com um clique.
 - **Git** (para o `git clone` abaixo). Sem Git, dá para baixar pelo GitHub em
   *Code → Download ZIP* e descompactar.
 - **PES 2021** com o patch e o **sider**.
-- **NVIDIA GeForce Experience / App** com a gravação no atalho **Alt+F9**.
+- Um gravador de tela com o atalho de gravar em **Alt+F9**:
+  - **NVIDIA App / GeForce Experience**: já vem com esse atalho.
+  - **AMD Software: Adrenalin**: troque o atalho de gravar para Alt+F9 (o
+    padrão usa a tecla `E`, que é o R1 no PES), grave em 1920x1080 e desligue a
+    contagem regressiva e os avisos na tela. Ainda não foi testado com o robô:
+    rode o `teste_gravacao.py` (seção 1.5) antes de usar.
 - **Google Chrome**, só para subir no YouTube.
 
 ### 1.2 Baixar e instalar as dependências
@@ -71,7 +76,7 @@ pasta_pes = D:\Jogos\eFootball PES 2021
 # Pasta onde esta o sider.exe
 pasta_sider = D:\Jogos\eFootball PES 2021\PES 2009 Remake
 
-# Onde a NVIDIA salva as gravacoes do PES
+# Onde o gravador (NVIDIA, AMD...) salva as gravacoes do PES
 pasta_videos = ~\Videos\NVIDIA\eFootball PES 2021
 
 [youtube]
@@ -90,7 +95,8 @@ também pelo painel, na aba **Configuração**.
 - Esse arquivo é só seu: ele **não** vai para o GitHub.
 
 Para descobrir a `pasta_videos`: grave qualquer coisa com Alt+F9 e veja em
-que pasta o vídeo apareceu.
+que pasta o vídeo apareceu. Tem que ser a pasta exata do arquivo: o script não
+olha as subpastas.
 
 ### 1.4 Deixar o jogo igual ao do script
 
@@ -117,7 +123,8 @@ python abrir_jogo.py --medir
 Não aperta nada: só mostra, a cada segundo, qual tela reconheceu. Abra o PES
 na mão e confira se ele reconhece as telas (título, aviso, menu KICK OFF...).
 
-Para testar só a gravação (Alt+F9 e se o vídeo aparece na pasta):
+Para testar se o gravador serve (rode com o PES aberto; ele grava 15 segundos e
+diz o que está errado):
 
 ```
 python teste_gravacao.py
@@ -217,7 +224,7 @@ troca a lista `JOGOS` por um `.json` no formato
 `[{"casa": "Santos", "fora": "Grêmio", "competicao": "Copa"}]`. Cada jogo vira um vídeo chamado
 `Casa vs Fora.mp4` na `pasta_videos`.
 
-Logo depois de parar a gravação (enquanto a NVIDIA salva o vídeo), e antes do
+Logo depois de parar a gravação (enquanto o gravador salva o vídeo), e antes do
 próximo jogo, o script entra em **Registro individual de jogo** e
 tira uma foto das estatísticas de cada jogador dos dois times (Baixo desce na
 lista, R1 troca de time, Esc volta). As fotos ficam em

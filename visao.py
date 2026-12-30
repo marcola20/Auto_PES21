@@ -293,7 +293,7 @@ def ler_lista_da_aba(tela: Image.Image = None) -> list:
 # A comparacao aqui e de PIXELS, nao de mascara de texto: as letras sao cinza
 # escuro sobre barra cinza clara, e nenhuma mascara de cor as isola bem.
 # Funciona porque a barra e opaca - o estadio ao fundo nao atravessa.
-REGIAO_FORMACAO = (890, 984, 1100, 1034)
+REGIAO_FORMACAO = (1322, 880, 1456, 970)   # placa "CBFV" (telas da CBFV); era a palavra TECNICO: (890, 984, 1100, 1034)
 
 
 def eh_formacao(tela: Image.Image, template: Image.Image) -> bool:

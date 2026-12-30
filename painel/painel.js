@@ -522,6 +522,19 @@ function moverYoutube(i, delta) {
   mostrarVideosYoutube();
 }
 
+// O primeiro horário que dá tempo de programar todos os vídeos: cada um só chega no
+// Programar depois dos anteriores. Mesma conta do inicio_minimo() do upar_videos.py.
+function inicioMinimoYoutube(tamanhos, intervalo, agora) {
+  const margem = estado.yt.dados?.margem_minutos || 10;
+  const porVideo = estado.yt.dados?.minutos_por_video ?? 1;
+  let minutos = margem, n = 0;
+  tamanhos.forEach((tamanho, g) => {
+    n += tamanho;
+    minutos = Math.max(minutos, margem + n * porVideo - g * intervalo);
+  });
+  return new Date(Math.ceil((agora.getTime() + minutos * 60000) / 60000) * 60000);
+}
+
 function montarPlanoYoutube() {
   const c = competicaoYoutube();
   const modo = document.querySelector("input[name=yt-modo]:checked").value;
@@ -538,8 +551,11 @@ function montarPlanoYoutube() {
     inicio = new Date(`${$("#yt-data").value}T${$("#yt-hora").value || "00:00"}`);
     if (!$("#yt-data").value || !$("#yt-hora").value || isNaN(inicio)) problemas.push("Escolha a data e o horário da primeira estreia.");
     else {
-      const margem = estado.yt.dados?.margem_minutos || 10;
-      if (inicio - new Date() < margem * 60000) problemas.push(`A primeira estreia precisa ser pelo menos ${margem} min no futuro.`);
+      const minimo = inicioMinimoYoutube(horarios.map((g) => g.length), intervalo, new Date());
+      if (inicio < minimo) {
+        const quando = minimo.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+        problemas.push(`A primeira estreia está perto demais para dar tempo de programar tudo: escolha ${quando} ou mais tarde.`);
+      }
     }
     if (intervalo < 1 || intervalo > 1440) problemas.push("O intervalo precisa ser de 1 a 1440 minutos.");
   }
@@ -739,7 +755,7 @@ $("#fechar-painel").addEventListener("click", async () => {
   let pergunta = "Fechar o painel? Para abrir de novo, use o atalho Auto PES21.";
   if (rodando) {
     pergunta = `${estado.tarefa.titulo} ainda está rodando. Fechar o painel PARA essa tarefa agora.`;
-    if (estado.tarefa.nome === "rodar") pergunta += "\n\nSe estiver no meio de uma partida, a gravação da NVIDIA pode ficar ligada.";
+    if (estado.tarefa.nome === "rodar") pergunta += "\n\nSe estiver no meio de uma partida, a gravação pode ficar ligada.";
     pergunta += "\n\nFechar mesmo assim?";
   }
   if (!confirm(pergunta)) return;
@@ -830,7 +846,7 @@ $("#acao-enviar").addEventListener("click", () => {
 });
 $("#acao-parar").addEventListener("click", async () => {
   const aviso = estado.tarefa.nome === "rodar"
-    ? "Parar agora? Se estiver no meio de uma partida, a gravação da NVIDIA pode ficar ligada."
+    ? "Parar agora? Se estiver no meio de uma partida, a gravação pode ficar ligada."
     : "Parar a tarefa agora?";
   if (!confirm(aviso)) return;
   try { await api("/api/tarefa/parar", {}); } catch (erro) { avisar(erro.message, true); }

@@ -157,6 +157,11 @@ MINUTOS_ENTRE_JOGOS = 20
 # estreia dele estiver a menos disto do relogio, o script PARA.
 MINUTOS_MARGEM_MINIMA = 10
 
+# Tempo reservado para preencher e programar cada video (na pratica, uns 35 s).
+# Com varios no mesmo horario, o ultimo so chega no Programar depois dos outros:
+# a conferencia de antes do envio soma isto por video.
+MINUTOS_POR_VIDEO = 1
+
 # Textos exatamente como aparecem no YouTube Studio (em portugues).
 CONTAGEM_REGRESSIVA = "1 minuto"
 TEMA_ESTREIA = "Esportes"

@@ -58,6 +58,7 @@ from pathlib import Path
 
 import certificados  # noqa: F401  (HTTPS com os certificados do certifi)
 import atualizar
+import gravacao
 import times
 
 PASTA_PROJETO = Path(__file__).resolve().parent
@@ -529,8 +530,23 @@ class Tarefa:
             self.fim = time.time()
             if self.parada:
                 self._anotar("[painel] Parado por voce.\n")
-                if self.nome == "rodar":
-                    self._anotar("[painel] ATENCAO: a gravacao pode ter ficado ligada. Confira na NVIDIA.\n")
+        if self.parada and self.nome == "rodar":
+            self._desligar_gravacao()
+
+    def _desligar_gravacao(self) -> None:
+        """O taskkill nao deixa o rodar_jogos.py parar a gravacao: paro por ele."""
+        avisos = []
+        try:
+            pasta = expandir(valor_ini(ler_ini(), "caminhos", "pasta_videos"))
+            certo = gravacao.desligar_se_ligada(Path(pasta), avisos.append)
+        except (Exception, SystemExit) as erro:   # sem pydirectinput o teclado.py sai
+            avisos.append(str(erro))
+            certo = False
+        with self.trava:
+            for aviso in avisos:
+                self._anotar(f"[painel] {aviso}\n")
+            if not certo:
+                self._anotar("[painel] ATENCAO: a gravacao pode ter ficado ligada. Confira no gravador (NVIDIA/AMD).\n")
 
     def _anotar(self, texto: str) -> None:
         self.resto += texto

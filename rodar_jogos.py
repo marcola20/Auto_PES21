@@ -14,7 +14,6 @@ CONFLITOS_DE_UNIFORME = {
 }
 
 from caminhos import PASTA_VIDEOS as PASTA_GRAVACOES   # em caminhos.ini
-EXTENSOES_VIDEO = (".mp4", ".mkv", ".mov", ".avi")
 
 SEGUNDOS_CONTAGEM = 10       # tempo para voltar ao PES no inicio
 MINUTOS_LIMITE_PARTIDA = 40  # se passar disso sem fim de jogo, aborta (mata-mata
@@ -25,8 +24,6 @@ SEGUNDOS_APOS_CONFIRMAR  = 1.5  # espera a tela trocar depois de um Enter
 SEGUNDOS_ANTES_DE_GRAVAR = [80, 70, 50]
 
 SEGUNDOS_LIMITE_FORMACAO = 180
-SEGUNDOS_APOS_PARAR      = 8    # espera a NVIDIA fechar o arquivo
-SEGUNDOS_BUSCA_EXTRA     = 25   # procura o video novo por mais esse tempo
 
 TENTATIVAS_RENOMEAR                = 10
 SEGUNDOS_ENTRE_TENTATIVAS_RENOMEAR = 3
@@ -91,6 +88,7 @@ from PIL import Image
 
 import abrir_jogo
 import escalacoes_site
+import gravacao
 import navegar
 import teclado
 import times
@@ -127,29 +125,6 @@ def tela_confere(caminho_template: str, regiao: tuple, minimo: int = 100) -> tup
 # --------------------------------------------------------------------------
 # Arquivos de video
 # --------------------------------------------------------------------------
-
-def listar_videos(pasta: Path) -> set:
-    """Os videos da raiz da pasta (a NVIDIA grava ali). Subpasta fica de fora:
-    o editor dos gols da rodada cria .mp4 em Enviados/ e um deles podia
-    passar por "video novo" da partida. Set porque so importa QUAIS existem."""
-    return {
-        c for c in pasta.iterdir()
-        if c.is_file() and c.suffix.lower() in EXTENSOES_VIDEO
-    }
-
-
-def esperar_video_novo(pasta: Path, antes: set):
-    """Espera aparecer um video que nao existia antes. Devolve None se nao vier."""
-    time.sleep(SEGUNDOS_APOS_PARAR)
-    limite = time.time() + SEGUNDOS_BUSCA_EXTRA
-    while True:
-        novos = listar_videos(pasta) - antes
-        if novos:
-            return sorted(novos)[0]
-        if time.time() > limite:
-            return None
-        time.sleep(2)
-
 
 def esperar_arquivo_estabilizar(caminho: Path, tentativas: int = 15) -> bool:
     """Espera o arquivo parar de crescer, sinal de que a NVIDIA terminou de salvar."""
@@ -1095,12 +1070,17 @@ def rodar_um_jogo(casa: str, fora: str, indice: int, total: int,
     if not iniciar_partida(casa, fora, indice):
         return False, False
 
-    antes = listar_videos(pasta)
-    print(f"  [5] Iniciando gravacao ({len(antes)} videos ja na pasta)")
-    teclado.alternar_gravacao()
+    print("  [5] Iniciando gravacao")
+    novo = gravacao.ligar(pasta, detalhe)
+    if novo is None:
+        # Melhor parar no primeiro jogo do que descobrir no fim da fila que
+        # nenhum foi gravado.
+        detalhe("FALHOU - a gravacao nao comecou. Rode o teste_gravacao.py.")
+        return False, False
+    detalhe(f"gravando em {novo.name}")
 
     if not acompanhar_partida():
-        detalhe("(a gravacao pode ter ficado LIGADA - confira na NVIDIA)")
+        gravacao.desligar_se_ligada(pasta, detalhe)
         return False, False
 
     # Ainda gravando: mostra o resumo da partida no final do video.
@@ -1121,9 +1101,10 @@ def rodar_um_jogo(casa: str, fora: str, indice: int, total: int,
         direitas = 2   # o cursor voltou no botao do Registro
 
     print("  [8] Conferindo o video salvo")
-    novo = esperar_video_novo(pasta, antes)
-    if novo is None:
-        detalhe("FALHOU - nenhum video novo apareceu na pasta.")
+    # Se o Alt+F9 de parar nao pegou, o video ainda esta sendo gravado.
+    gravacao.desligar_se_ligada(pasta, detalhe)
+    if not novo.is_file():
+        detalhe("FALHOU - o video da partida sumiu da pasta.")
         if fotos is not None and fotos.is_dir():
             detalhe(f"(as fotos dos jogadores ficaram em {fotos})")
         return False, False
@@ -1345,7 +1326,6 @@ def main() -> int:
                 print(f"  O video do jogo {i} FOI salvo - a falha foi na volta")
                 print(f"  para a selecao de times. Nao precisa refazer esse jogo.")
                 print(f"  Para continuar, tire os {i} primeiros {origem}.")
-            print("  Confira o estado da gravacao na NVIDIA antes de rodar de novo.")
             return 1
 
     print("\n" + "=" * 66)
@@ -1359,6 +1339,9 @@ if __name__ == "__main__":
         codigo = main()
     except KeyboardInterrupt:
         print("\n\nInterrompido por voce (Ctrl+C).")
-        print("ATENCAO: a gravacao pode ter ficado ligada. Confira na NVIDIA.")
         codigo = 1
+    finally:
+        # Ctrl+C ou erro no meio da partida: nao deixa gravando a area de trabalho.
+        if Path(PASTA_GRAVACOES).is_dir() and not gravacao.desligar_se_ligada(Path(PASTA_GRAVACOES)):
+            print("ATENCAO: nao consegui desligar a gravacao. Confira no gravador (NVIDIA/AMD).")
     sys.exit(codigo)

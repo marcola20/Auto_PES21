@@ -407,6 +407,21 @@ def montar_plano(horarios, competicao, rodada, inicio, intervalo=None, modo=None
     return plano
 
 
+def inicio_minimo(plano, agora: datetime) -> datetime | None:
+    """O primeiro horario que da tempo de programar TODOS os videos, ou None se
+    o plano nao tem data. O video N so chega no Programar depois dos N-1 de
+    antes, e ali ainda precisa da margem. (O painel.js faz a mesma conta.)"""
+    if not plano or plano[0]["estreia"] is None:
+        return None
+    inicio = plano[0]["estreia"]
+    minimo = max(agora + timedelta(minutes=config.MINUTOS_MARGEM_MINIMA + n * config.MINUTOS_POR_VIDEO)
+                 - (item["estreia"] - inicio)
+                 for n, item in enumerate(plano, 1))
+    if minimo.second or minimo.microsecond:  # arredonda para o minuto de cima
+        minimo = minimo.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return minimo
+
+
 def validar_plano(plano) -> list[str]:
     problemas = []
     for item in plano:
@@ -415,10 +430,10 @@ def validar_plano(plano) -> list[str]:
             problemas.append(f"titulo com {len(t)} caracteres (maximo 100): {t}")
         if "<" in t or ">" in t:
             problemas.append(f"titulo com < ou >: {t}")
-    margem = datetime.now() + timedelta(minutes=config.MINUTOS_MARGEM_MINIMA)
-    if plano and plano[0]["estreia"] is not None and plano[0]["estreia"] < margem:
-        problemas.append(f"a primeira estreia ({plano[0]['estreia']:%d/%m %H:%M}) "
-                         f"precisa ser pelo menos {config.MINUTOS_MARGEM_MINIMA} min no futuro")
+    minimo = inicio_minimo(plano, datetime.now())
+    if minimo is not None and plano[0]["estreia"] < minimo:
+        problemas.append(f"a primeira estreia ({plano[0]['estreia']:%d/%m %H:%M}) esta perto demais "
+                         f"para programar {len(plano)} video(s): escolha {minimo:%d/%m %H:%M} ou mais tarde")
     return problemas
 
 
@@ -630,6 +645,7 @@ def listar_em_json() -> int:
         } for l in presos_na_pasta()],
         "intervalo_padrao": config.MINUTOS_ENTRE_JOGOS,
         "margem_minutos": config.MINUTOS_MARGEM_MINIMA,
+        "minutos_por_video": config.MINUTOS_POR_VIDEO,
         "edicao": config.EDICAO,
         "temporada": config.TEMPORADA,
         "login": situacao_do_login(),
