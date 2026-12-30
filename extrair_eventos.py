@@ -194,6 +194,9 @@ NOME_DX_MAX = 115
 # vai de -2.5 a +5.5 do centro achado; o anel nao entra nesta faixa.
 MINUTO_DX = (-17, 18)
 MINUTO_DY = (-4, 7)
+# "Inicio"/"Intervalo" fica 52 px acima da bolha seguinte: recorte em volta dele.
+MARCADOR_DX = (-50, 50)
+MARCADOR_DY = (-66, -38)
 DISTANCIA_MAX_BOLHA = 45      # texto mais longe que isto de uma bolha: orfao
 # Um evento de verdade e lido muitas vezes (varios quadros, varias passadas
 # do OCR, varias telas): no video da Supercopa, 20 a 80 leituras cada. Um
@@ -1141,6 +1144,33 @@ def achar_bolhas(painel):
 MARCADORES = ("inicio", "intervalo", "fimdepartida")
 
 
+def marcadores_no_recorte(ocr, tela, bolhas, marcadores):
+    """Marcadores que o OCR do painel inteiro perdeu, lidos so no recorte
+    logo acima de cada bolha: [(y, texto normalizado)].
+
+    Com a faixa "CLUBE DE REGATAS VASCO DA GAMA" do estadio na mesma altura,
+    o "Inicio" virava parte da linha dela ("olnlClOc . A s V g..."). Sem o
+    marcador, a 1a bolha ficava "sem ordem" e o gol sumia (Vasco x Flamengo).
+    """
+    faltam = []
+    for i, (y, _) in enumerate(bolhas):
+        topo, base = y + MARCADOR_DY[0], y + MARCADOR_DY[1]
+        if topo < EVENTOS_Y_VISIVEL[0] or (i and bolhas[i - 1][0] > topo - 22):
+            continue        # fora da area visivel, ou outra bolha logo acima
+        if not any(topo <= ym <= base for ym, _ in marcadores):
+            faltam.append((topo, base))
+    if not faltam:
+        return []
+    achados = []
+    for _, painel in tela.quadros:
+        pecas = [painel.crop((CENTRO_X + MARCADOR_DX[0], round(topo),
+                              CENTRO_X + MARCADOR_DX[1], round(base))) for topo, base in faltam]
+        for (topo, base), textos in zip(faltam, ler_pecas(ocr, pecas, painel.crop(CAIXA_TITULO_FIM))):
+            achados += [((topo + base) / 2, normalizado(t)) for t in textos
+                        if normalizado(t) in MARCADORES]
+    return achados
+
+
 def ordem_do_minuto(minuto):
     """'89' -> (89, 0); '90+2' -> (90, 2); ilegivel vai para o fim."""
     if minuto is None:
@@ -1234,6 +1264,7 @@ def ler_eventos(ocr, telas, avisos: Avisos):
             bolhas.append((y, minuto))
         marcadores = [(ln.cy, normalizado(ln.texto)) for linhas in tela.linhas for ln in linhas
                       if normalizado(ln.texto) in MARCADORES]
+        marcadores += marcadores_no_recorte(ocr, tela, bolhas, marcadores)
         repeticoes = repeticoes_acima(bolhas, marcadores)
         bolhas_vistas |= {(m, n) for (_, m), n in zip(bolhas, repeticoes) if m and n is not None}
 
