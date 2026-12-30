@@ -53,7 +53,7 @@ def definir_fila(caminho) -> None:
         return
     rodadas = set()
     for jogo in fila:
-        da_base = "base" in (jogo.get("competicao") or "").lower() or (
+        da_base = re.search(r"base|academia", jogo.get("competicao") or "", re.I) or (
             times.eh_da_base(jogo.get("casa", "")) and times.eh_da_base(jogo.get("fora", "")))
         numero = re.search(r"\d+", str(jogo.get("rodada") or ""))
         if da_base and numero:

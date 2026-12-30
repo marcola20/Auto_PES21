@@ -459,9 +459,9 @@ function preencherRodadasYoutube() {
   select.replaceChildren(...(c?.rodadas || []).map((r) => criar("option", { value: r.valor }, r.rotulo)));
   if (c?.rodadas.some((r) => r.valor === atual)) select.value = atual;
   $("#yt-playlist").textContent = c ? (c.playlist ? `Playlist: ${c.playlist}` : "Esta competição não tem playlist.") : "";
-  // Liga de Base: sempre não listado (as outras opções ficam travadas).
+  // Liga das Academias: sempre não listado (as outras opções ficam travadas).
   const radios = document.querySelectorAll("input[name=yt-modo]");
-  // Liga de Base: não listado (padrão) ou programado (o YouTube só programa vídeo público).
+  // Liga das Academias: não listado (padrão) ou programado (o YouTube só programa vídeo público).
   const daBase = ["nao_listado", "programado"];
   for (const r of radios) r.disabled = !!c?.nao_listado && !daBase.includes(r.value);
   if (c?.nao_listado && !daBase.includes(montarModo())) $("input[name=yt-modo][value=nao_listado]").checked = true;

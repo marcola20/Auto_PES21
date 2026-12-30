@@ -122,12 +122,12 @@ COMPETICOES = {
         "descricao": PASTA_PROJETO / "descricao_copa.txt",
         "miniatura": PASTA_PROJETO / "capa_copa.jpg",
     },
-    # Liga de base (vitrine do draft): capa laranja (a da Serie B com outra cor);
+    # Liga das Academias (a liga de base, vitrine do draft): capa laranja (a da Serie B com outra cor);
     # sobe NAO LISTADO por padrao (ou programado, ver MODOS). Turno e returno de
     # 10 times = 18 rodadas.
     "base": {
-        "nome": "Liga de Base",
-        "playlist": f"Liga de Base | {TEMPORADA}ª Temporada | {EDICAO}ª Edição",
+        "nome": "Liga das Academias",
+        "playlist": f"Liga das Academias | {TEMPORADA}ª Temporada | {EDICAO}ª Edição",
         "rodadas": [str(n) for n in range(1, 19)],
         "descricao": PASTA_PROJETO / "descricao_base.txt",
         "miniatura": PASTA_PROJETO / "capa_base.jpg",

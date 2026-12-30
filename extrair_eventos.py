@@ -1950,10 +1950,10 @@ def serie_da_partida(casa, fora, competicao=None):
     Sem ela, a regra pelos times: so ha serie quando os dois sao da mesma.
     A x B, ou time que so completa a liga -> None.
 
-    Liga de base ("Liga de Base 2011", ou os dois times entre os 10 da base na
+    Liga de base ("Liga das Academias 2011", antes "Liga de Base", ou os dois times entre os 10 da base na
     Serie B do jogo) -> "BASE": e assim que o site chama a divisao."""
     if competicao:
-        if re.search(r"liga\s+de\s+base", times.normalizar(competicao)):
+        if re.search(r"liga\s+(?:de\s+base|das\s+academias)", times.normalizar(competicao)):
             return "BASE"
         m = re.search(r"\bs[eé]rie\s+([ab])\b", competicao, re.IGNORECASE)
         return m.group(1).upper() if m else None

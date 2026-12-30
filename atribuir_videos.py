@@ -121,9 +121,10 @@ def times_do_arquivo(arquivo: str):
 
 def rodada_e_serie(titulo: str) -> tuple:
     """Do titulo "A vs B | 4ª Rodada | Brasileirão - Série A": (4, "A").
-    "… | Liga de Base" -> serie "BASE" (o nome da divisao no site)."""
+    "… | Liga das Academias" (ou "Liga de Base", nome antigo) -> serie "BASE"
+    (o nome da divisao no site)."""
     rodada = re.search(r"\|\s*(\d+)\s*[ªaº]?\s*Rodada", titulo, re.I)
-    if re.search(r"Liga\s+de\s+Base", titulo or "", re.I):
+    if re.search(r"Liga\s+(?:de\s+Base|das\s+Academias)", titulo or "", re.I):
         return (int(rodada.group(1)) if rodada else None), "BASE"
     serie = re.search(r"S[ée]rie\s+([AB])\b", titulo)
     return (int(rodada.group(1)) if rodada else None), (serie.group(1) if serie else None)

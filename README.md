@@ -325,15 +325,15 @@ Detalhes (playlists, descrições, capas, opções): [youtube/README.md](youtube
 *Privado* (sem data) e *Não listado* (sem data, só quem tem o link vê). O
 YouTube só programa vídeo público, então não existe "não listado programado".
 
-**Liga de Base** (vitrine do draft, jogada na Série B do jogo, turno e returno,
-rodadas 1 a 18): a competição `Liga de Base` sobe **não listado** por padrão
+**Liga das Academias** (a liga de base: vitrine do draft, jogada na Série B do jogo, turno e returno,
+rodadas 1 a 18): a competição `Liga das Academias` sobe **não listado** por padrão
 (ou **programado**, para soltar no horário da rodada), com a capa
-`youtube/capa_base.jpg` (a da Série B em laranja, "LIGA DE BASE · VITRINE DO
-DRAFT"), o título `Casa vs Fora | Nª Rodada | Liga de Base`
+`youtube/capa_base.jpg` (a da Série B em laranja, "LIGA DAS ACADEMIAS · VITRINE DO
+DRAFT"), o título `Casa vs Fora | Nª Rodada | Liga das Academias`
 e a descrição de `youtube/descricao_base.txt`. Antes do primeiro envio, crie
-no canal a playlist `Liga de Base | Tª Temporada | Eª Edição` (mesma
+no canal a playlist `Liga das Academias | Tª Temporada | Eª Edição` (mesma
 temporada e edição do `caminhos.ini`; pode ser não listada também) — sem ela
-o envio para. Na fila, a competição "Liga de Base …" do site faz o resultado
+o envio para. Na fila, a competição "Liga das Academias …" (ou "Liga de Base …", o nome antigo) do site faz o resultado
 ir com a série `BASE`; sem competição, vale se os dois times são da base (os
 10 primeiros da Série B do jogo).
 
