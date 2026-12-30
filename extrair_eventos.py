@@ -90,7 +90,9 @@ CAMINHO_ELENCO_ESCALACAO = "/api/teams/{id}/roster?escalacao=true"
 CACHE_ELENCOS_ACADEMIA = "elencos_academia.json"   # ao lado deste script
 # Liga de base: os times da Serie B do jogo com os jovens sem clube. A base do
 # PES ainda tem os jogadores originais desses times, entao vale SO o elenco da
-# base no site (mesmo formato do roster).
+# base no site (mesmo formato do roster). Essa rota e a lista de quando a liga
+# foi montada: quem chegou ou desceu para a base depois so aparece no
+# CAMINHO_ELENCO_ESCALACAO do time (Jack Butland e Daniel Wass no Goias).
 CAMINHO_ELENCOS_BASE = "/api/liga/base/elencos"
 CACHE_ELENCOS_BASE = "elencos_base.json"   # ao lado deste script
 # Competicao de cada video, anotada pelo rodar_jogos.py a partir da fila do
@@ -1670,8 +1672,11 @@ def subidos_da_academia(time):
     atletas da academia que subiram para o clube. So os times do jogo sao
     consultados, um pedido cada. Sem internet vale a ultima copia salva em
     CACHE_ELENCOS_ACADEMIA; sem nada, lista vazia."""
-    elenco = _do_time(elencos_do_site(), time)
-    time_id = _do_time(_ids_site, time)
+    return _a_mais_no_time(_do_time(elencos_do_site(), time), _do_time(_ids_site, time))
+
+
+def _a_mais_no_time(elenco, time_id):
+    """Nomes que o CAMINHO_ELENCO_ESCALACAO do time traz e `elenco` nao."""
     if elenco is None or not time_id:
         return []
     if time_id not in _subidos:
@@ -1694,6 +1699,7 @@ def subidos_da_academia(time):
 
 
 _elencos_base = None
+_ids_base = {}      # chave do time da base -> timeId no site
 
 
 def elencos_da_base():
@@ -1720,6 +1726,7 @@ def elencos_da_base():
         try:
             for time in times_base or []:
                 _elencos_base[chave_base(time["teamName"])] = [j["nome"] for j in time["jogadores"]]
+                _ids_base[chave_base(time["teamName"])] = time.get("timeId")
         except (KeyError, TypeError):
             _elencos_base = {}
     return _elencos_base or None
@@ -1747,9 +1754,13 @@ def elenco_do_time(time):
     if not time:
         return None
     # Liga de base: so o elenco da base no site (a base do PES tem os jogadores
-    # originais desses times da Serie B do jogo).
+    # originais desses times da Serie B do jogo), somado a quem entrou no time
+    # depois que a liga foi montada.
     if times.eh_da_base(time):
-        return _do_time(elencos_da_base(), time)
+        elenco = _do_time(elencos_da_base(), time)
+        if elenco is None:
+            return None
+        return elenco + _a_mais_no_time(elenco, _do_time(_ids_base, time))
     base = _do_time(elencos(), NOME_NA_BASE.get(time, time))
     site = _do_time(elencos_do_site(), NOME_NO_SITE.get(time, time))
     if base is None and site is None:
