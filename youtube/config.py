@@ -94,6 +94,9 @@ HISTORICO = PASTA_PROJETO / "historico.csv"
 # No caminhos.ini, secao [youtube] (ou no painel, aba Configuracao).
 EDICAO = _numero("edicao")
 TEMPORADA = _numero("temporada")
+# A Liga das Academias tem contagem propria de temporadas (a 1a dela e a 4a do
+# Brasileirao). Troque aqui na virada dela.
+TEMPORADA_ACADEMIAS = 1
 
 # A ordem daqui e a ordem do menu na hora de perguntar.
 # nome     -> vai no fim do titulo do video
@@ -127,7 +130,7 @@ COMPETICOES = {
     # 10 times = 18 rodadas.
     "base": {
         "nome": "Liga das Academias",
-        "playlist": f"Liga das Academias | {TEMPORADA}ª Temporada | {EDICAO}ª Edição",
+        "playlist": f"Liga das Academias | {TEMPORADA_ACADEMIAS}ª Temporada | {EDICAO}ª Edição",
         "rodadas": [str(n) for n in range(1, 19)],
         "descricao": PASTA_PROJETO / "descricao_base.txt",
         "miniatura": PASTA_PROJETO / "capa_base.jpg",

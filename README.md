@@ -331,8 +331,9 @@ rodadas 1 a 18): a competição `Liga das Academias` sobe **não listado** por p
 `youtube/capa_base.jpg` (a da Série B em laranja, "LIGA DAS ACADEMIAS · VITRINE DO
 DRAFT"), o título `Casa vs Fora | Nª Rodada | Liga das Academias`
 e a descrição de `youtube/descricao_base.txt`. Antes do primeiro envio, crie
-no canal a playlist `Liga das Academias | Tª Temporada | Eª Edição` (mesma
-temporada e edição do `caminhos.ini`; pode ser não listada também) — sem ela
+no canal a playlist `Liga das Academias | 1ª Temporada | Eª Edição` (a edição
+é a do `caminhos.ini`; a temporada é própria dela, `TEMPORADA_ACADEMIAS` em
+`youtube/config.py`, para trocar na virada; pode ser não listada também) — sem ela
 o envio para. Na fila, a competição "Liga das Academias …" (ou "Liga de Base …", o nome antigo) do site faz o resultado
 ir com a série `BASE`; sem competição, vale se os dois times são da base (os
 10 primeiros da Série B do jogo).
