@@ -2013,7 +2013,12 @@ def estatisticas_dos_jogadores(video, gravado_em, ocr, casa, fora, cab, eventos,
     """
     import ler_jogadores
     pasta = ler_jogadores.pasta_do_video(video, gravado_em)
-    if pasta is None:
+    if pasta is None or not any(pasta.glob("time*.png")):
+        # Sem este aviso o jogo saia "ok" e ia para o site sem os jogadores,
+        # calado (Gremio x Vitoria, 2027-01-01: a pasta nao estava no lugar).
+        avisos.add("jogadores: nao achei as fotos do Registro individual, o jogo vai sem as "
+                   "estatisticas dos jogadores (ponha a pasta em Jogadores/ e rode "
+                   "--jogadores com este .json)", revisar=False)
         return None
     proprios = Avisos()
     try:
