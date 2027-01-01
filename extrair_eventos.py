@@ -948,10 +948,16 @@ def ler_notas(ocr, telas, avisos: Avisos):
             # linha de outra; texto sem numero colado numa linha com numero
             # e o fundo.
             com_numero = [y for y, _, numeros, *_ in lidas if any(n is not None for n in numeros)]
+            lidas = [l for l in lidas if any(n is not None for n in l[2]) or not any(
+                abs(l[0] - yn) < ESPACO_LINHAS_NOTAS / 2 for yn in com_numero)]
+            # O fundo tambem pode "ter" numero: o "t -11" lido uma vez so, 10
+            # px acima do Everton Ribeiro (Santos x Juventude), pegou o 17
+            # dele cortado e leu 11. De duas linhas a menos de meia linha, a
+            # de verdade e a mais lida (camisa e nome, em varias passadas).
+            lidas = [l for l in lidas if not any(
+                abs(l[0] - o[0]) < ESPACO_LINHAS_NOTAS / 2 and len(o[1]) > len(l[1])
+                for o in lidas)]
             for y, nomes, numeros, notas, estrelas, tracos in lidas:
-                if all(n is None for n in numeros) and any(
-                        abs(y - yn) < ESPACO_LINHAS_NOTAS / 2 for yn in com_numero):
-                    continue
                 nome, _ = votar_nome(nomes)
                 if nome is None:
                     # Nome curto sozinho ("Pepe") o OCR do painel inteiro nao
