@@ -97,7 +97,7 @@ def normalizar_rodada(r: str) -> str:
 
 
 def rotulo_rodada(rodada: str) -> str:
-    especiais = {"quartas": "Quartas de Final", "semi": "Semifinal", "final": "Final"}
+    especiais = {"playoff": "Playoff", "quartas": "Quartas de Final", "semi": "Semifinal", "final": "Final"}
     return especiais.get(rodada, f"{rodada}ª Rodada")
 
 

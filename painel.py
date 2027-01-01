@@ -293,6 +293,7 @@ def nome_do_video(casa: str, fora: str) -> str:
 # Fases do mata-mata no site (enum FaseKnockout), na ordem do chaveamento.
 FASES_MATA_MATA = [
     ("Play-in", {1, 2, 3}),
+    ("Playoff", {11, 12, 13, 14}),
     ("Quartas de final", {4, 5, 6, 7}),
     ("Semifinal", {8, 9}),
     ("Final", {10}),
@@ -341,7 +342,12 @@ def rodadas_da_liga(liga_id: str) -> list:
             "numero": rodada.get("numero"), "titulo": rodada.get("titulo"),
             "data": rodada.get("dataHora"), "partidas": partidas,
         })
-    for nome, fases in FASES_MATA_MATA:
+    # Fase nova no site que o painel ainda nao conhece aparece com o nome que
+    # o site da, em vez de sumir calada (foi o que aconteceu com o Playoff).
+    conhecidas = set().union(*(fases for _, fases in FASES_MATA_MATA))
+    novas = [(k.get("faseLabel") or f"Fase {k['fase']}", {k["fase"]}) for k in mata_mata
+             if k.get("fase") is not None and k["fase"] not in conhecidas]
+    for nome, fases in novas + FASES_MATA_MATA:
         # So os jogos com os dois times definidos (a semi espera as quartas).
         jogos = sorted((k for k in mata_mata
                         if k.get("fase") in fases and k.get("timeCasaNome") and k.get("timeForaNome")),

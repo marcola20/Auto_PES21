@@ -101,8 +101,8 @@ TEMPORADA_ACADEMIAS = 1
 # A ordem daqui e a ordem do menu na hora de perguntar.
 # nome     -> vai no fim do titulo do video
 # playlist -> nome EXATO da playlist no canal (None = video nao entra em playlist)
-# rodadas  -> o que o script aceita como resposta; "quartas", "semi" e "final"
-#             viram "Quartas de Final", "Semifinal" e "Final" no titulo
+# rodadas  -> o que o script aceita como resposta; "playoff", "quartas", "semi" e "final"
+#             viram "Playoff", "Quartas de Final", "Semifinal" e "Final" no titulo
 COMPETICOES = {
     "serieA": {
         "nome": "Brasileirão - Série A",
@@ -121,7 +121,7 @@ COMPETICOES = {
     "copa": {
         "nome": "Copa do Brasil",
         "playlist": f"Copa do Brasil | {TEMPORADA}ª Temporada | {EDICAO}ª Edição",
-        "rodadas": [str(n) for n in range(1, 5)] + ["quartas", "semi", "final"],
+        "rodadas": [str(n) for n in range(1, 5)] + ["playoff", "quartas", "semi", "final"],
         "descricao": PASTA_PROJETO / "descricao_copa.txt",
         "miniatura": PASTA_PROJETO / "capa_copa.jpg",
     },
